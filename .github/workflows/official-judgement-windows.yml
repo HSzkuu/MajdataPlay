@@ -63,13 +63,13 @@ jobs:
           cliVersion: v0.1.77
           unityVersion: 6000.3.17f1
           targetPlatform: StandaloneWindows64
-          buildName: MajdataPlay
+          buildName: MajdataPlay-Official-Judgement
           buildsPath: Release
           versioning: None
 
       - name: Upload Windows x64 player
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: MajdataPlay-Windows-x64
+          name: MajdataPlay-Official-Judgement-Windows-x64
           path: Release/StandaloneWindows64/
           if-no-files-found: error

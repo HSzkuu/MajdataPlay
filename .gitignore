@@ -176,3 +176,6 @@ out.log
 /Tools/Tests/FFmpegValidation/obj
 /Runtime
 machine_description.json.bak
+# Unity license files
+*.alf
+*.ulf

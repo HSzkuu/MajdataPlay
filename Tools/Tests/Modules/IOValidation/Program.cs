@@ -435,6 +435,7 @@ internal static partial class Program
         Check(DaoNoteJudgement.JudgeHold(JudgeGrade.Perfect, 1, 0.33f, true) == JudgeGrade.LatePerfect2nd &&
             DaoNoteJudgement.JudgeHold(JudgeGrade.Perfect, 1, 0.331f, true) == JudgeGrade.LateGreat &&
             DaoNoteJudgement.JudgeHold(JudgeGrade.LateGood, 1, 0.5f, true) == JudgeGrade.LateGood &&
+            DaoNoteJudgement.JudgeHold(JudgeGrade.Miss, 1, 0, true) == JudgeGrade.LateGood &&
             DaoNoteJudgement.JudgeHold(JudgeGrade.Miss, 1, 0, false) == JudgeGrade.Miss,
             "Hold release buckets use the cabinet rounding and downgrade rules");
         Check(DaoNoteJudgement.JudgeSlide(-260, 0) == JudgeGrade.FastGreat &&

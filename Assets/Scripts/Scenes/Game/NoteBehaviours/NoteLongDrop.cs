@@ -65,6 +65,9 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
         /// <summary>Counts the consecutive released frames after the last pressed frame of a cabinet hold.</summary>
         protected int DaoHoldReleasedFrames { get; set; }
 
+        /// <summary>Gets or sets whether the player hit the head or held the body at least once.</summary>
+        protected bool DaoHoldActivated { get; set; }
+
         protected readonly static Range<float> DEFAULT_HOLD_BODY_CHECK_RANGE = new Range<float>(float.MinValue, float.MinValue, ContainsType.Closed);
         protected readonly static Range<float> CLASSIC_HOLD_BODY_CHECK_RANGE = new Range<float>(float.MinValue, float.MaxValue, ContainsType.Closed);
 
@@ -82,8 +85,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
 
             if (UsesDaoJudgement)
             {
-                return DaoNoteJudgement.JudgeHold(headGrade, Length - ingoreTimeSec, PlayerReleaseTimeSec,
-                    headGrade is not (JudgeGrade.Miss or JudgeGrade.TooFast));
+                return DaoNoteJudgement.JudgeHold(headGrade, Length - ingoreTimeSec, PlayerReleaseTimeSec, DaoHoldActivated);
             }
 
             var realityHT = (Length - ingoreTimeSec).Clamp(0, Length - 0.3f);

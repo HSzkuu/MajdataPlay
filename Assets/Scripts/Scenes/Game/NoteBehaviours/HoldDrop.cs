@@ -122,6 +122,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
             _buttonPos = SensorPos.ToButtonZone();
             PlayerReleaseTimeSec = 0;
             DaoHoldReleasedFrames = 0;
+            DaoHoldActivated = false;
             JudgeResult = JudgeGrade.Miss;
             if (IsMine)
             {
@@ -227,6 +228,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                 return;
             }
             _lastHeadState = HOLD_HEAD_STATE_JUDGED_AND_NOT_FEEDBACK;
+            DaoHoldActivated = true;
         }
         protected override void PlaySFX()
         {
@@ -547,6 +549,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                     PlayHoldEffect();
                     _waitReleaseTimeSec = 0;
                     DaoHoldReleasedFrames = 0;
+                    DaoHoldActivated = true;
                     _lastHoldState = HOLD_STATE_PRESSED;
                 }
                 else

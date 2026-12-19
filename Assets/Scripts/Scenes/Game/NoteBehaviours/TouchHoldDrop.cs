@@ -149,6 +149,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
             }
             PlayerReleaseTimeSec = 0;
             DaoHoldReleasedFrames = 0;
+            DaoHoldActivated = false;
             JudgableRange = new(HeadJudgeTiming - (TOUCH_JUDGE_SEG_1ST_PERFECT_MSEC / 1000f),
                 HeadJudgeTiming + (TOUCH_JUDGE_GOOD_AREA_MSEC / 1000f),
                 ContainsType.Closed);
@@ -340,6 +341,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
             IsJudged = true;
             BodyGroupInfo?.RegisterTrigger(InstanceID);
             _lastHeadState = HOLD_HEAD_STATE_JUDGED_AND_NOT_FEEDBACK;
+            DaoHoldActivated = true;
         }
         [OnPreUpdate]
         internal void OnPreUpdate()
@@ -451,6 +453,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                         JudgeResult = (JudgeGrade)GroupInfo.JudgeResult;
                         JudgeDiff = GroupInfo.JudgeDiff;
                         _lastHeadState = HOLD_HEAD_STATE_JUDGED_AND_NOT_FEEDBACK;
+                        DaoHoldActivated = true;
                         NoteManager.NextTouch(QueueInfo);
                         BodyGroupInfo?.RegisterTrigger(InstanceID);
                     }
@@ -594,6 +597,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                 PlayHoldEffect();
                 _waitReleaseTimeSec = 0;
                 DaoHoldReleasedFrames = 0;
+                DaoHoldActivated = true;
                 _lastHoldState = HOLD_STATE_PRESSED;
             }
             else

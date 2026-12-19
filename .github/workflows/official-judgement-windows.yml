@@ -54,6 +54,7 @@ jobs:
           targetPlatform: StandaloneWindows64
           buildName: MajdataPlay
           buildsPath: Release
+          versioning: None
 
       - name: Upload Windows x64 player
         uses: actions/upload-artifact@v7.0.2

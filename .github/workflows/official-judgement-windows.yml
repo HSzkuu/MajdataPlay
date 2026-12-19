@@ -73,3 +73,37 @@ jobs:
           name: MajdataPlay-Official-Judgement-Windows-x64
           path: Release/StandaloneWindows64/
           if-no-files-found: error
+
+  release:
+    name: Publish Windows release
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: official-judgement-latest
+      ASSET: MajdataPlay-Official-Judgement-Windows-x64.zip
+    steps:
+      - name: Download Windows x64 player
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: MajdataPlay-Official-Judgement-Windows-x64
+          path: dist
+
+      - name: Publish rolling release
+        run: |
+          set -euo pipefail
+          zip -q -r "$ASSET" dist
+          {
+            echo "Windows x64 build from commit \`$GITHUB_SHA\` on \`official-judgement\`."
+            echo
+            echo "Built by [Actions run $GITHUB_RUN_ID](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/$GITHUB_RUN_ID) with Unity 6000.3.17f1, automatically after every successful build."
+          } > "$RUNNER_TEMP/notes.md"
+          gh release delete "$TAG" --cleanup-tag -y || true
+          gh release create "$TAG" "$ASSET" \
+            --target "$GITHUB_SHA" \
+            --title "MajdataPlay Official Judgement (Windows x64)" \
+            --notes-file "$RUNNER_TEMP/notes.md"

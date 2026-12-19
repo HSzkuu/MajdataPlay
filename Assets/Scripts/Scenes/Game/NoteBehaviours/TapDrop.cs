@@ -103,11 +103,11 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
             _buttonPos = SensorPos.ToButtonZone();
             if (IsMine)
             {
-                JudgableRange = new(JudgeTimingWithOffset - (TAP_JUDGE_SEG_3RD_PERFECT_MSEC / 1000), JudgeTimingWithOffset + (TAP_JUDGE_SEG_3RD_PERFECT_MSEC / 1000), ContainsType.Closed);
+                JudgableRange = new(HeadJudgeTiming - (TAP_JUDGE_SEG_3RD_PERFECT_MSEC / 1000), HeadJudgeTiming + (TAP_JUDGE_SEG_3RD_PERFECT_MSEC / 1000), ContainsType.Closed);
             }
             else
             {
-                JudgableRange = new(JudgeTimingWithOffset - (TAP_JUDGE_GOOD_AREA_MSEC / 1000), JudgeTimingWithOffset + (TAP_JUDGE_GOOD_AREA_MSEC / 1000), ContainsType.Closed);
+                JudgableRange = new(HeadJudgeTiming - (TAP_JUDGE_GOOD_AREA_MSEC / 1000), HeadJudgeTiming + (TAP_JUDGE_GOOD_AREA_MSEC / 1000), ContainsType.Closed);
             }
 
             Transform.rotation = Quaternion.Euler(0, 0, -22.5f + (-45f * (StartPos - 1)));
@@ -297,7 +297,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                 return;
             }
 
-            var timing = GetTimeSpanToJudgeTiming();
+            var timing = ThisFrameSec - HeadJudgeTiming;
             var isTooLate = timing > TAP_JUDGE_GOOD_AREA_MSEC / 1000;
 
             if (isTooLate)
@@ -324,7 +324,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                 Judge(buttonTime);
             }
             else if (NoteManager.TryUseSensorClickEvent(SensorPos, ThisFrameSec, out var sensorTime,
-                                                       USERSETTING_TOUCHPANEL_OFFSET_SEC, JudgableRange))
+                                                       TouchJudgeOffset, JudgableRange))
             {
                 Judge(sensorTime);
             }

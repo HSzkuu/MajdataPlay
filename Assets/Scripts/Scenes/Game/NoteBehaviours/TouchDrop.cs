@@ -131,8 +131,8 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
             {
                 _buttonPos = null;
             }
-            JudgableRange = new(JudgeTimingWithOffset - (TOUCH_JUDGE_SEG_1ST_PERFECT_MSEC / 1000f),
-                JudgeTimingWithOffset + (TOUCH_JUDGE_GOOD_AREA_MSEC / 1000f),
+            JudgableRange = new(HeadJudgeTiming - (TOUCH_JUDGE_SEG_1ST_PERFECT_MSEC / 1000f),
+                HeadJudgeTiming + (TOUCH_JUDGE_GOOD_AREA_MSEC / 1000f),
                 ContainsType.Closed);
 
             _wholeDuration = 3.209385682f * Mathf.Pow(Speed, -0.9549621752f);
@@ -238,7 +238,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                 return;
             }
 
-            var isTooLate = GetTimeSpanToJudgeTiming() > TOUCH_JUDGE_GOOD_AREA_MSEC / 1000;
+            var isTooLate = ThisFrameSec - HeadJudgeTiming > TOUCH_JUDGE_GOOD_AREA_MSEC / 1000;
 
             if (!isTooLate)
             {
@@ -271,7 +271,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                 return;
             }
 #if !(UNITY_ANDROID || UNITY_IOS)
-            if (IsUseButtonRingForTouch && _buttonPos is { } button)
+            if (!UsesDaoJudgement && IsUseButtonRingForTouch && _buttonPos is { } button)
             {
                 while (!IsJudged && NoteManager.TryUseButtonClickEvent(button, ThisFrameSec, out var buttonTime))
                 {
@@ -281,7 +281,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
 #endif
             while (!IsJudged && NoteManager.TryUseSensorClickEvent(SensorPos, ThisFrameSec, out var sensorTime))
             {
-                Judge(sensorTime - USERSETTING_TOUCHPANEL_OFFSET_SEC);
+                Judge(sensorTime - TouchJudgeOffset);
             }
             if (IsJudged)
             {
@@ -437,7 +437,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
             if (IsJudged)
                 return;
 
-            var diffSec = currentSec - JudgeTimingWithOffset;
+            var diffSec = currentSec - HeadJudgeTiming;
             var isFast = diffSec < 0;
             JudgeDiff = diffSec * 1000;
             var diffMSec = MathF.Abs(diffSec * 1000);

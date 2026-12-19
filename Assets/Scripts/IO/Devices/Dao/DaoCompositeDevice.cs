@@ -3,6 +3,7 @@ using System;
 using System.Threading;
 using UnityEngine;
 
+#nullable enable
 namespace MajdataPlay.IO
 {
     /// <summary>A single Maimoller connection supplies buttons, touch and optionally LEDs.</summary>
@@ -15,6 +16,21 @@ namespace MajdataPlay.IO
         readonly object _reportLock = new object();
         readonly bool _readInputs;
         readonly bool _writeLeds;
+
+        /// <summary>The latest physical touch report, guarded by <see cref="_reportLock"/>.</summary>
+        private ulong _touchReport;
+
+        /// <summary>Whether the touch report has changed generation since the last frame.</summary>
+        private bool _hasTouchReport;
+
+        /// <summary>Whether the main thread must discard the previous connection's touch history.</summary>
+        private bool _resetTouchHistory;
+
+        /// <summary>The cabinet touch history, updated once on the main thread.</summary>
+        private DaoTouchFrame _gameplayTouch;
+
+        /// <summary>Gets the logical touch levels and edges staged for this gameplay frame.</summary>
+        internal DaoTouchFrame GameplayTouch => _gameplayTouch;
 
         public DaoCompositeDevice(bool writeLeds) : this(
             MajEnv.SystemSettings.IO.InputDevice.ButtonRing.Enable || MajEnv.SystemSettings.IO.InputDevice.TouchPanel.Enable,
@@ -83,6 +99,9 @@ namespace MajdataPlay.IO
                 }
                 _reportTouch[16] = (data[2] & 1) != 0;
                 _reportTouch[17] = (data[2] & 2) != 0;
+                _touchReport = data[0] | ((ulong)data[1] << 8) | (((ulong)data[2] & 3) << 16) |
+                    ((ulong)data[3] << 18) | ((ulong)data[4] << 26);
+                _hasTouchReport = true;
                 _buttons.Publish(states);
                 _touch.Publish(_reportTouch);
             }
@@ -94,6 +113,9 @@ namespace MajdataPlay.IO
             {
                 _buttons.Clear();
                 _touch.Clear();
+                _touchReport = 0;
+                _hasTouchReport = false;
+                _resetTouchHistory = true;
             }
         }
 
@@ -103,6 +125,13 @@ namespace MajdataPlay.IO
             {
                 _buttons.OnPreUpdate();
                 _touch.OnPreUpdate();
+                if (_resetTouchHistory)
+                {
+                    _gameplayTouch = default;
+                    _resetTouchHistory = false;
+                }
+                _gameplayTouch.Advance(_touchReport, _hasTouchReport);
+                _hasTouchReport = false;
             }
         }
 

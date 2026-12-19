@@ -148,8 +148,9 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                 _buttonPos = null;
             }
             PlayerReleaseTimeSec = 0;
-            JudgableRange = new(JudgeTimingWithOffset - (TOUCH_JUDGE_SEG_1ST_PERFECT_MSEC / 1000f),
-                JudgeTimingWithOffset + (TOUCH_JUDGE_GOOD_AREA_MSEC / 1000f),
+            DaoHoldReleasedFrames = 0;
+            JudgableRange = new(HeadJudgeTiming - (TOUCH_JUDGE_SEG_1ST_PERFECT_MSEC / 1000f),
+                HeadJudgeTiming + (TOUCH_JUDGE_GOOD_AREA_MSEC / 1000f),
                 ContainsType.Closed);
             _waitReleaseTimeSec = 0;
 
@@ -313,7 +314,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                 return;
             }
 
-            var diffSec = currentSec - JudgeTimingWithOffset;
+            var diffSec = currentSec - HeadJudgeTiming;
             var isFast = diffSec < 0;
             JudgeDiff = diffSec * 1000;
             var diffMSec = MathF.Abs(diffSec * 1000);
@@ -437,7 +438,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                 return;
             }
 
-            var timing = GetTimeSpanToJudgeTiming();
+            var timing = ThisFrameSec - HeadJudgeTiming;
             var isTooLate = timing > TOUCH_JUDGE_GOOD_AREA_MSEC / 1000;
 
             if (!isTooLate)
@@ -492,7 +493,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
             }
 
 #if !(UNITY_ANDROID || UNITY_IOS)
-            if (IsUseButtonRingForTouch && _buttonPos is { } button)
+            if (!UsesDaoJudgement && IsUseButtonRingForTouch && _buttonPos is { } button)
             {
                 while (!IsJudged && NoteManager.TryUseButtonClickEvent(button, ThisFrameSec, out var buttonTime))
                 {
@@ -502,7 +503,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
 #endif
             while (!IsJudged && NoteManager.TryUseSensorClickEvent(SensorPos, ThisFrameSec, out var sensorTime))
             {
-                Judge(sensorTime - USERSETTING_TOUCHPANEL_OFFSET_SEC);
+                Judge(sensorTime - TouchJudgeOffset);
             }
             if (IsJudged)
             {
@@ -539,7 +540,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
             {
                 return;
             }
-            var on = NoteManager.CheckSensorStatusInThisFrame(SensorPos, SwitchStatus.On);
+            var on = NoteManager.IsHoldSensorPressed(SensorPos);
 
             if (on)
             {
@@ -592,12 +593,15 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
             {
                 PlayHoldEffect();
                 _waitReleaseTimeSec = 0;
+                DaoHoldReleasedFrames = 0;
                 _lastHoldState = HOLD_STATE_PRESSED;
             }
             else
             {
                 var isNeverBeenReleased = _lastHoldState != HOLD_STATE_RELEASED;
-                var isForgiving = _waitReleaseTimeSec <= DELUXE_HOLD_RELEASE_IGNORE_TIME_SEC;
+                var isForgiving = UsesDaoJudgement
+                    ? _lastHoldState == HOLD_STATE_PRESSED && DaoHoldReleasedFrames++ < 2
+                    : _waitReleaseTimeSec <= DELUXE_HOLD_RELEASE_IGNORE_TIME_SEC;
                 var isHeadJudged = _lastHeadState != HOLD_HEAD_STATE_NOT_JUDGED;
                 if (isHeadJudged && isNeverBeenReleased && isForgiving)
                 {

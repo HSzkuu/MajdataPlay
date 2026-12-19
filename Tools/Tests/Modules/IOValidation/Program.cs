@@ -5,6 +5,8 @@ using System.Reflection;
 using System.Threading;
 using MajdataPlay;
 using MajdataPlay.IO;
+using MajdataPlay.Scenes.Game.Notes;
+using MajdataPlay.Scenes.Game.Notes.Behaviours;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
@@ -24,6 +26,7 @@ internal static partial class Program
         VerifyButtonProtocols();
         VerifyHidFunctionButtonOverlay();
         VerifySharedDaoCapabilities();
+        VerifyDaoJudgement();
         VerifySharedDaoPolling();
         VerifySerialTouchFraming();
         VerifyPipeFraming();
@@ -366,6 +369,83 @@ internal static partial class Program
         device.ReadButtons(buttons, buttonOn, buttonOff);
         device.ReadTouchPanel(touch, touchOn, touchOff);
         Check(!buttons[7] && !touch[33], "Shared disconnect releases both capabilities");
+    }
+
+    /// <summary>Verifies report sampling, independent center edges and the cabinet grade boundaries.</summary>
+    private static void VerifyDaoJudgement()
+    {
+        const ulong center = 1UL << 16;
+        const ulong e8 = 1UL << 32;
+        var device = new DaoCompositeDevice(false);
+        var report = new byte[8];
+
+        report[3] = 1;
+        device.Feed(report);
+        report[3] = 0;
+        device.Feed(report);
+        device.OnPreUpdate();
+        device.OnPreUpdate();
+        Check(device.GameplayTouch.Held == 0 && device.GameplayTouch.Pressed == 0,
+            "A pulse that ends before the report is sampled has no gameplay edge or held state");
+
+        report[3] = 1;
+        report[5] = 128;
+        device.Feed(report);
+        device.OnPreUpdate();
+        Check(device.GameplayTouch.Current == (center | e8) && device.GameplayTouch.Pressed == 0,
+            "Hold bodies see current levels while slide levels and head edges are staged");
+        device.OnPreUpdate();
+        Check(device.GameplayTouch.Held == (center | e8) && device.GameplayTouch.Pressed == (center | e8),
+            "The next game frame exposes the center and E8 in logical order");
+        device.OnPreUpdate();
+        Check(device.GameplayTouch.Held == (center | e8) && device.GameplayTouch.Pressed == 0,
+            "No new report holds state without repeating the previous edge");
+
+        report[3] = 3;
+        device.Feed(report);
+        device.OnPreUpdate();
+        device.OnPreUpdate();
+        Check(device.GameplayTouch.Held == (center | e8) && device.GameplayTouch.Pressed == center,
+            "C2 generates an edge even when C1 is held");
+
+        report[5] = 0;
+        device.Feed(report);
+        device.OnPreUpdate();
+        device.OnPreUpdate();
+        report[5] = 128;
+        device.Feed(report);
+        device.OnPreUpdate();
+        Check(device.GameplayTouch.Current == center, "On-off-on suppression advances on reports, not empty game frames");
+        device.OnPreUpdate();
+        Check(device.GameplayTouch.Pressed == 0, "The suppressed E8 rebound produces no click");
+        device.Feed(report);
+        device.OnPreUpdate();
+        device.OnPreUpdate();
+        Check(device.GameplayTouch.Pressed == e8, "A sustained E8 press is accepted on the next report");
+        device.DisconnectForTest();
+        device.OnPreUpdate();
+        Check(device.GameplayTouch.Held == 0 && device.GameplayTouch.Current == 0 && device.GameplayTouch.Pressed == 0,
+            "Disconnect drops all sampled and staged touch input");
+
+        Check(DaoNoteJudgement.JudgeTap(-50, false) == JudgeGrade.FastPerfect3rd &&
+            DaoNoteJudgement.JudgeTap(50, false) == JudgeGrade.LatePerfect3rd &&
+            DaoNoteJudgement.JudgeTap(150, true) == JudgeGrade.Perfect &&
+            DaoNoteJudgement.JudgeTap(151, true) == JudgeGrade.Miss,
+            "Tap and EX use asymmetric comparisons at their early and late boundaries");
+        Check(DaoNoteJudgement.JudgeHold(JudgeGrade.Perfect, 1, 0.33f, true) == JudgeGrade.LatePerfect2nd &&
+            DaoNoteJudgement.JudgeHold(JudgeGrade.Perfect, 1, 0.331f, true) == JudgeGrade.LateGreat &&
+            DaoNoteJudgement.JudgeHold(JudgeGrade.LateGood, 1, 0.5f, true) == JudgeGrade.LateGood &&
+            DaoNoteJudgement.JudgeHold(JudgeGrade.Miss, 1, 0, false) == JudgeGrade.Miss,
+            "Hold release buckets use the cabinet rounding and downgrade rules");
+        Check(DaoNoteJudgement.JudgeSlide(-260, 0) == JudgeGrade.FastGreat &&
+            DaoNoteJudgement.JudgeSlide(260, 0) == JudgeGrade.Perfect &&
+            DaoNoteJudgement.JudgeSlide(651, 4000) == JudgeGrade.Miss,
+            "Slide Critical extension is shifted, with the cabinet fallback table and cap");
+        Check(!DaoNoteJudgement.CanSkipSlideArea(3, 2, false, 0) &&
+            DaoNoteJudgement.CanSkipSlideArea(3, 2, true, 0) &&
+            DaoNoteJudgement.CanSkipSlideArea(4, 2, false, 0) &&
+            !DaoNoteJudgement.CanSkipSlideArea(6, 3, false, 4),
+            "Short slide endpoints and V slide checkpoints restrict lookahead");
     }
 
     static void VerifySharedDaoPolling()

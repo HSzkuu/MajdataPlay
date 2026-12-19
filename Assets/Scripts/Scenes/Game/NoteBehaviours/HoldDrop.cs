@@ -121,14 +121,15 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
             SensorPos = (SensorArea)(StartPos - 1);
             _buttonPos = SensorPos.ToButtonZone();
             PlayerReleaseTimeSec = 0;
+            DaoHoldReleasedFrames = 0;
             JudgeResult = JudgeGrade.Miss;
             if (IsMine)
             {
-                JudgableRange = new(JudgeTimingWithOffset - (TAP_JUDGE_SEG_3RD_PERFECT_MSEC / 1000), JudgeTimingWithOffset + (TAP_JUDGE_SEG_3RD_PERFECT_MSEC / 1000), ContainsType.Closed);
+                JudgableRange = new(HeadJudgeTiming - (TAP_JUDGE_SEG_3RD_PERFECT_MSEC / 1000), HeadJudgeTiming + (TAP_JUDGE_SEG_3RD_PERFECT_MSEC / 1000), ContainsType.Closed);
             }
             else
             {
-                JudgableRange = new(JudgeTimingWithOffset - (TAP_JUDGE_GOOD_AREA_MSEC / 1000), JudgeTimingWithOffset + (TAP_JUDGE_GOOD_AREA_MSEC / 1000), ContainsType.Closed);
+                JudgableRange = new(HeadJudgeTiming - (TAP_JUDGE_GOOD_AREA_MSEC / 1000), HeadJudgeTiming + (TAP_JUDGE_GOOD_AREA_MSEC / 1000), ContainsType.Closed);
             }
             _lastHoldState = HOLD_STATE_NONE;
             _lastHeadState = HOLD_HEAD_STATE_NOT_JUDGED;
@@ -144,7 +145,8 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
             }
             else
             {
-                _bodyCheckRange = new Range<float>(JudgeTimingWithOffset + HOLD_HEAD_IGNORE_LENGTH_SEC, JudgeTimingWithOffset + Length - HOLD_TAIL_IGNORE_LENGTH_SEC, ContainsType.Closed);
+                var bodyTiming = UsesDaoJudgement ? JudgeTiming : JudgeTimingWithOffset;
+                _bodyCheckRange = new Range<float>(bodyTiming + HOLD_HEAD_IGNORE_LENGTH_SEC, bodyTiming + Length - HOLD_TAIL_IGNORE_LENGTH_SEC, ContainsType.Closed);
             }
 
             Transform.rotation = Quaternion.Euler(0, 0, -22.5f + -45f * (StartPos - 1));
@@ -364,7 +366,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                 return;
             }
 
-            var timing = GetTimeSpanToJudgeTiming();
+            var timing = ThisFrameSec - HeadJudgeTiming;
             var isTooLate = timing > TAP_JUDGE_GOOD_AREA_MSEC / 1000;
 
             if (isTooLate)
@@ -418,7 +420,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                 Judge(buttonTime);
             }
             else if (NoteManager.TryUseSensorClickEvent(SensorPos, ThisFrameSec, out var sensorTime,
-                                                       USERSETTING_TOUCHPANEL_OFFSET_SEC, JudgableRange))
+                                                       TouchJudgeOffset, JudgableRange))
             {
                 Judge(sensorTime);
             }
@@ -514,7 +516,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                 return;
             }
             var isButtonPressed = NoteManager.CheckButtonStatusInThisFrame(_buttonPos, SwitchStatus.On);
-            var isSensorPressed = NoteManager.CheckSensorStatusInThisFrame(SensorPos, SwitchStatus.On);
+            var isSensorPressed = NoteManager.IsHoldSensorPressed(SensorPos);
             var isPressed = isButtonPressed || isSensorPressed;
 
             if(IsClassic)
@@ -544,12 +546,15 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                 {
                     PlayHoldEffect();
                     _waitReleaseTimeSec = 0;
+                    DaoHoldReleasedFrames = 0;
                     _lastHoldState = HOLD_STATE_PRESSED;
                 }
                 else
                 {
                     var isNeverBeenReleased = _lastHoldState != HOLD_STATE_RELEASED;
-                    var isForgiving = _waitReleaseTimeSec <= DELUXE_HOLD_RELEASE_IGNORE_TIME_SEC;
+                    var isForgiving = UsesDaoJudgement
+                        ? _lastHoldState == HOLD_STATE_PRESSED && DaoHoldReleasedFrames++ < 2
+                        : _waitReleaseTimeSec <= DELUXE_HOLD_RELEASE_IGNORE_TIME_SEC;
                     var isHeadJudged = _lastHeadState != HOLD_HEAD_STATE_NOT_JUDGED;
                     if (isHeadJudged && isNeverBeenReleased && isForgiving)
                     {

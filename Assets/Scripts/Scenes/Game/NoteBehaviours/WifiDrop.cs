@@ -280,7 +280,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                     }
                     else
                     {
-                        Judge(thisFrameSec - USERSETTING_TOUCHPANEL_OFFSET_SEC);
+                        Judge(thisFrameSec - TouchJudgeOffset);
                     }
                 }
                 else if (isTooLate)

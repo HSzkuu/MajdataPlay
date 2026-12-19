@@ -9,6 +9,10 @@ namespace MajdataPlay.IO
 {
     internal static unsafe partial class InputManager
     {
+#if UNITY_STANDALONE
+        /// <summary>Stores the physical DAO button edges that become available on the next frame.</summary>
+        private static int _stagedDaoButtonPresses;
+#endif
         public const int TOUCH_ANGLE_SMAPLE_COUNT = ScreenTouchMapper.TOUCH_ANGLE_SMAPLE_COUNT;
         public const float FINGER_RADIUS_SEGMENT_LENGTH = ScreenTouchMapper.FINGER_RADIUS_SEGMENT_LENGTH;
 
@@ -132,9 +136,32 @@ namespace MajdataPlay.IO
         {
             var screen = GameDeviceManager.ScreenTouchPanel;
             var mouse = GameDeviceManager.MouseTouchPanel;
+#if UNITY_STANDALONE
+            var daoButtons = UsesDaoTouchJudgement && GameDeviceManager.ButtonRing is DaoCompositeDevice;
+            var daoButtonPresses = _stagedDaoButtonPresses;
+            _stagedDaoButtonPresses = 0;
+#endif
             for (var i = 0; i < InputClickFrame.ButtonCount; i++)
             {
                 var clicks = s_clickFrame.GetButtonBuffer(i);
+#if UNITY_STANDALONE
+                if (daoButtons)
+                {
+                    if (ButtonRing.GetPressTicks(i) != 0 && ButtonRing.IsConnected)
+                    {
+                        _stagedDaoButtonPresses |= 1 << i;
+                    }
+                    if ((daoButtonPresses & (1 << i)) != 0 && ButtonRing.IsConnected)
+                    {
+                        clicks.Add(0);
+                    }
+                    else
+                    {
+                        CopyPointerClickTicks(screen.GetButtonClicks(i), mouse.GetButtonClicks(i), clicks);
+                    }
+                    continue;
+                }
+#endif
 #if !(UNITY_ANDROID || UNITY_IOS)
                 if (_btnStatusInThisFrame[i] != SwitchStatus.On)
                 {
@@ -162,15 +189,29 @@ namespace MajdataPlay.IO
             }
 
             const int TouchPanelCenter = (int)SensorArea.C;
+            var sensorStates = GameplaySensorStatus;
+            var daoTouch = UsesDaoTouchJudgement;
+            var daoPresses = 0UL;
+#if UNITY_STANDALONE
+            if (daoTouch && GameDeviceManager.TouchPanel is DaoCompositeDevice dao)
+            {
+                daoPresses = dao.GameplayTouch.Pressed;
+            }
+#endif
             for (var i = 0; i < InputClickFrame.SensorCount; i++)
             {
 #if !(UNITY_ANDROID || UNITY_IOS)
-                if (_sensorStatusInThisFrame[i] != SwitchStatus.On)
+                if (sensorStates[i] != SwitchStatus.On)
                 {
                     continue;
                 }
 #endif
                 var clicks = s_clickFrame.GetSensorBuffer(i);
+                if ((daoPresses & (1UL << i)) != 0)
+                {
+                    clicks.Add(0);
+                    continue;
+                }
                 if (i == TouchPanelCenter)
                 {
                     MergeCenterClicks(screen.GetSensorClicks(TouchPanelCenter), screen.GetSensorClicks(TouchPanelCenter + 1),
@@ -183,7 +224,7 @@ namespace MajdataPlay.IO
                 }
 
 #if !(UNITY_ANDROID || UNITY_IOS)
-                if (_sensorStatusInPreviousFrame[i] == SwitchStatus.Off && clicks.Count == 0)
+                if (!daoTouch && _sensorStatusInPreviousFrame[i] == SwitchStatus.Off && clicks.Count == 0)
                 {
                     clicks.Add(sensorPressTicks[i]);
                 }

@@ -21,6 +21,9 @@
     <Compile Include="../../../../Assets/Scripts/IO/Devices/Rosen/RosenButtonRingDevice.cs" Link="Production/RosenButtonRingDevice.cs" />
     <Compile Include="../../../../Assets/Scripts/IO/Devices/Yuan/YuanButtonRingDevice.cs" Link="Production/YuanButtonRingDevice.cs" />
     <Compile Include="../../../../Assets/Scripts/IO/Devices/Dao/DaoCompositeDevice.cs" Link="Production/DaoCompositeDevice.cs" />
+    <Compile Include="../../../../Assets/Scripts/IO/Devices/Dao/DaoTouchFrame.cs" Link="Production/DaoTouchFrame.cs" />
+    <Compile Include="../../../../Assets/Scripts/Scenes/Game/Misc/Notes/Enums/JudgeGrade.cs" Link="Production/JudgeGrade.cs" />
+    <Compile Include="../../../../Assets/Scripts/Scenes/Game/NoteBehaviours/DaoNoteJudgement.cs" Link="Production/DaoNoteJudgement.cs" />
     <Compile Include="../../../../Assets/Scripts/IO/Devices/Rosen/RosenTouchPanelDevice.cs" Link="Production/RosenTouchPanelDevice.cs" />
     <Compile Include="../../../../Assets/Scripts/IO/Devices/Rosen/RosenLedDevice.cs" Link="Production/RosenLedDevice.cs" />
     <Compile Include="../../../../Assets/Scripts/IO/Devices/Dao/DaoLedOutput.cs" Link="Production/DaoLedOutput.cs" />

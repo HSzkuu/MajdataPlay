@@ -1,0 +1,65 @@
+name: Official Judgement Windows
+
+on:
+  push:
+    branches: [official-judgement]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: official-judgement-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: Windows x64
+    runs-on: ubuntu-latest
+    env:
+      UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+      UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+      UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+      UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 9.0.x
+
+      - name: Validate input and judgment
+        run: dotnet run --project Tools/Tests/Modules/IOValidation/IOValidation.csproj
+
+      - name: Verify Unity activation settings
+        run: |
+          if [[ -z "$UNITY_EMAIL" || -z "$UNITY_PASSWORD" || ( -z "$UNITY_LICENSE" && -z "$UNITY_SERIAL" ) ]]; then
+            echo '::error::Configure UNITY_EMAIL, UNITY_PASSWORD and UNITY_LICENSE (or UNITY_SERIAL) in Actions secrets.'
+            exit 1
+          fi
+
+      - name: Cache Unity Library
+        uses: actions/cache@v6.1.0
+        with:
+          path: Library
+          key: Unity-Windows-${{ hashFiles('ProjectSettings/ProjectVersion.txt', 'ProjectSettings/**', 'Packages/manifest.json', 'Packages/packages-lock.json') }}
+          restore-keys: Unity-Windows-
+
+      - name: Build Windows x64 player
+        uses: game-ci/unity-builder@v6.0.0
+        with:
+          cliVersion: v0.1.77
+          unityVersion: 6000.3.17f1
+          targetPlatform: StandaloneWindows64
+          buildName: MajdataPlay
+          buildsPath: Release
+
+      - name: Upload Windows x64 player
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: MajdataPlay-Windows-x64
+          path: Release/StandaloneWindows64/
+          if-no-files-found: error

@@ -16,6 +16,27 @@ namespace MajdataPlay.IO
 {
     internal static partial class InputManager
     {
+        /// <summary>Publishes the gameplay levels from the sampled DAO report and the pointer state.</summary>
+        /// <param name="pointerStates">The 34 physical pointer sensor states.</param>
+        /// <param name="touch">The sampled DAO touch history.</param>
+        private static void UpdateDaoGameplaySensors(ReadOnlySpan<SwitchStatus> pointerStates, DaoTouchFrame touch)
+        {
+            const int center = (int)SensorArea.C;
+            var held = touch.Held;
+            var current = touch.Current;
+            _gameplaySensorStatus.CopyTo(_previousGameplaySensorStatus, 0);
+            for (var i = 0; i < _gameplaySensorStatus.Length; i++)
+            {
+                var state = pointerStates[i <= center ? i : i + 1];
+                if (i == center)
+                {
+                    state |= pointerStates[center + 1];
+                }
+                _gameplaySensorStatus[i] = (held & (1UL << i)) != 0 ? SwitchStatus.On : state;
+                _holdSensorStatus[i] = (current & (1UL << i)) != 0 ? SwitchStatus.On : state;
+            }
+        }
+
         /// <summary>Merges the device snapshot into pointer input and publishes accepted sensor state changes.</summary>
         /// <param name="newStates">The 34 physical pointer sensor states to merge and compact in place.</param>
         /// <param name="newTicks">The 34 physical pointer press timestamps to merge and compact in place.</param>

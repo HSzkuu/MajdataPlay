@@ -1,5 +1,6 @@
 using LitMotion;
 using MajdataPlay.Editor;
+using MajdataPlay.IO;
 using MajdataPlay.Numerics;
 using MajdataPlay.Settings;
 using MajdataPlay.Settings.Runtime;
@@ -482,7 +483,11 @@ namespace MajdataPlay.Scenes.Setting
             var hasChanged = false;
             for (var i = 0; i < _optionVisibilities.Length; i++)
             {
-                var isMet = _optionVisibilities[i].IsVisible(Instance);
+                var property = _properties[i];
+                var isDaoOverride = InputManager.UsesDaoTouchJudgement &&
+                    ((Instance is JudgeOptions && property.Name == nameof(JudgeOptions.TouchPanelOffset)) ||
+                     (Instance is GameOptions && property.Name == nameof(GameOptions.ButtonRingForTouch)));
+                var isMet = !isDaoOverride && _optionVisibilities[i].IsVisible(Instance);
                 if (_optionConditionsMet[i] != isMet)
                 {
                     _optionConditionsMet[i] = isMet;

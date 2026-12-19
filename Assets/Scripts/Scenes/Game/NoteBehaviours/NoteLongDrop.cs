@@ -62,6 +62,9 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
         [SerializeField]
         protected float _length = 1f;
 
+        /// <summary>Counts the consecutive released frames after the last pressed frame of a cabinet hold.</summary>
+        protected int DaoHoldReleasedFrames { get; set; }
+
         protected readonly static Range<float> DEFAULT_HOLD_BODY_CHECK_RANGE = new Range<float>(float.MinValue, float.MinValue, ContainsType.Closed);
         protected readonly static Range<float> CLASSIC_HOLD_BODY_CHECK_RANGE = new Range<float>(float.MinValue, float.MaxValue, ContainsType.Closed);
 
@@ -75,6 +78,12 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
             if (!IsJudged)
             {
                 return headGrade;
+            }
+
+            if (UsesDaoJudgement)
+            {
+                return DaoNoteJudgement.JudgeHold(headGrade, Length - ingoreTimeSec, PlayerReleaseTimeSec,
+                    headGrade is not (JudgeGrade.Miss or JudgeGrade.TooFast));
             }
 
             var realityHT = (Length - ingoreTimeSec).Clamp(0, Length - 0.3f);

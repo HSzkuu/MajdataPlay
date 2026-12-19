@@ -75,6 +75,41 @@ namespace MajdataPlay.IO
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             get => _publishedClicks;
         }
+
+        /// <summary>Gets whether gameplay is using a configured 34-zone DAO touch panel.</summary>
+        internal static bool UsesDaoTouchJudgement
+        {
+            get
+            {
+#if UNITY_STANDALONE
+                return GameDeviceManager.TouchPanel is DaoCompositeDevice &&
+                    MajEnv.UserSettings?.Judge.Mode == MajdataPlay.Settings.JudgeModeOption.Modern;
+#else
+                return false;
+#endif
+            }
+        }
+
+        /// <summary>Gets the current gameplay touch levels in logical sensor order.</summary>
+        internal static ReadOnlySpan<SwitchStatus> GameplaySensorStatus =>
+            UsesDaoTouchJudgement ? _gameplaySensorStatus : _sensorStatusInThisFrame;
+
+        /// <summary>Gets the previous gameplay touch levels in logical sensor order.</summary>
+        internal static ReadOnlySpan<SwitchStatus> PreviousGameplaySensorStatus =>
+            UsesDaoTouchJudgement ? _previousGameplaySensorStatus : _sensorStatusInPreviousFrame;
+
+        /// <summary>Gets the latest touch levels used for hold bodies before the gameplay frame delay.</summary>
+        internal static ReadOnlySpan<SwitchStatus> HoldSensorStatus =>
+            UsesDaoTouchJudgement ? _holdSensorStatus : _sensorStatusInThisFrame;
+
+        /// <summary>Stores the DAO gameplay touch levels with any pointer input merged in.</summary>
+        private static readonly SwitchStatus[] _gameplaySensorStatus = new SwitchStatus[InputClickFrame.SensorCount];
+
+        /// <summary>Stores the gameplay levels published before the current input update.</summary>
+        private static readonly SwitchStatus[] _previousGameplaySensorStatus = new SwitchStatus[InputClickFrame.SensorCount];
+
+        /// <summary>Stores the latest filtered DAO levels with any pointer input merged in.</summary>
+        private static readonly SwitchStatus[] _holdSensorStatus = new SwitchStatus[InputClickFrame.SensorCount];
         public static ref readonly InputControlState GetButtonState(ButtonZone zone)
         {
             ThrowIfButtonIndexOutOfRange(zone);
@@ -347,6 +382,12 @@ namespace MajdataPlay.IO
                     TouchPanel.OnPreUpdate();
 #endif
                     UpdatePointerInput(buttonStates, buttonPressTicks, sensorStates, sensorPressTicks);
+#if UNITY_STANDALONE
+                    if (GameDeviceManager.TouchPanel is DaoCompositeDevice dao)
+                    {
+                        UpdateDaoGameplaySensors(sensorStates, dao.GameplayTouch);
+                    }
+#endif
                     UpdateButtonState(buttonStates, buttonPressTicks);
                     UpdateSensorState(sensorStates, sensorPressTicks);
                     devicesSampled = true;

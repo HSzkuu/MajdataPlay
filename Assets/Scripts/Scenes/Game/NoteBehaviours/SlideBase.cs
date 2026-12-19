@@ -262,6 +262,77 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                 queue = Memory<SlideArea>.Empty;
             }
         }
+
+        /// <summary>The physical sensor selected when a cabinet slide entered its current judgment area.</summary>
+        private SensorArea? _daoSlideSensor;
+
+        /// <summary>Advances a standalone cabinet slide using the same sensor for entry and exit.</summary>
+        /// <param name="queue">The remaining judgment areas, updated as areas finish or are skipped.</param>
+        /// <param name="areaCount">The original number of judgment areas.</param>
+        /// <param name="skipLength">The normalized turn length of a V slide, or zero for other shapes.</param>
+        /// <returns>Whether a judgment area was active or completed.</returns>
+        private bool CheckDaoSlide(ref Memory<SlideArea> queue, int areaCount, int skipLength)
+        {
+            var triggered = false;
+            while (!queue.IsEmpty)
+            {
+                ref var area = ref queue.Span[0];
+                if (_daoSlideSensor is { } sensor)
+                {
+                    if (NoteManager.CheckSensorStatusInThisFrame(sensor, SwitchStatus.Off))
+                    {
+                        area.Check(sensor, SwitchStatus.Off);
+                        queue = queue[1..];
+                        _daoSlideSensor = null;
+                        _lastTriggerAreas[0] = area;
+                        triggered = true;
+                        continue;
+                    }
+                }
+                else if (TryEnterDaoSlideArea(ref area))
+                {
+                    _lastTriggerAreas[0] = area;
+                    triggered = true;
+                    if (queue.Length == 1)
+                    {
+                        queue = Memory<SlideArea>.Empty;
+                        break;
+                    }
+                }
+
+                if (queue.Length < 2 || !DaoNoteJudgement.CanSkipSlideArea(areaCount, queue.Length,
+                    _daoSlideSensor.HasValue, skipLength))
+                {
+                    break;
+                }
+                ref var next = ref queue.Span[1];
+                if (!TryEnterDaoSlideArea(ref next))
+                {
+                    break;
+                }
+                _lastTriggerAreas[0] = next;
+                triggered = true;
+                queue = queue.Length == 2 ? Memory<SlideArea>.Empty : queue[1..];
+            }
+            return triggered;
+        }
+
+        /// <summary>Selects the first pressed sensor in a cabinet slide area.</summary>
+        /// <param name="area">The area accepting the selected sensor.</param>
+        /// <returns>Whether a sensor was pressed.</returns>
+        private bool TryEnterDaoSlideArea(ref SlideArea area)
+        {
+            foreach (var sensor in area.IncludedAreas)
+            {
+                if (NoteManager.CheckSensorStatusInThisFrame(sensor, SwitchStatus.On))
+                {
+                    _daoSlideSensor = sensor;
+                    area.Check(sensor, SwitchStatus.On);
+                    return true;
+                }
+            }
+            return false;
+        }
         [Il2CppSetOption(Option.NullChecks, false)]
         [Il2CppSetOption(Option.ArrayBoundsChecks, false)]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -280,6 +351,15 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                 return default;
             }
             Array.Clear(_lastTriggerAreas, 0, _lastTriggerAreas.Length);
+            if (UsesDaoJudgement && this is SlideDrop && !ConnectInfo.IsConnSlide)
+            {
+                var skipLength = SlideType.Length == 2 && SlideType[0] == 'L' ? SlideType[1] - '1' : 0;
+                return new()
+                {
+                    IsAnyAreaTriggered = CheckDaoSlide(ref JudgeQueues[0], GetInitialJudgeQueue(0).Length, skipLength),
+                    LastTriggerAreas = _lastTriggerAreas
+                };
+            }
             var isAnyAreaTriggered = false;
             for (var x = 0; x < JudgeQueues.Length; x++)
             {
@@ -386,7 +466,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
             var JUDGE_SEG_1ST_PERFECT_MSEC = JUDGE_SEG_3RD_PERFECT_MSEC * 0.333333f;
             var JUDGE_SEG_2ND_PERFECT_MSEC = JUDGE_SEG_3RD_PERFECT_MSEC * 0.666666f;
 
-            var result = diffMSec switch
+            var result = UsesDaoJudgement ? DaoNoteJudgement.JudgeSlide(JudgeDiff, stayTimeMSec) : diffMSec switch
             {
                 _ when diffMSec <= JUDGE_SEG_1ST_PERFECT_MSEC => JudgeGrade.Perfect,
                 _ when diffMSec <= JUDGE_SEG_2ND_PERFECT_MSEC => isFast ? JudgeGrade.FastPerfect2nd : JudgeGrade.LatePerfect2nd,
@@ -396,6 +476,10 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                 <= SLIDE_JUDGE_SEG_3RD_GREAT_MSEC => isFast ? JudgeGrade.FastGreat3rd : JudgeGrade.LateGreat3rd,
                 _ => isFast ? JudgeGrade.FastGood : JudgeGrade.LateGood
             };
+            if (UsesDaoJudgement && result == JudgeGrade.Miss && IsFinished)
+            {
+                result = JudgeGrade.LateGood;
+            }
 
             //MajDebug.Log($"Slide diff : {MathF.Round(diffMSec, 2)} ms");
             ConvertJudgeGrade(ref result);

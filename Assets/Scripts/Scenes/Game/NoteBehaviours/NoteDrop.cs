@@ -105,6 +105,15 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             get => JudgeTiming + USERSETTING_JUDGE_OFFSET_SEC;
         }
+
+        /// <summary>Gets whether the note uses the DAO cabinet timing rules.</summary>
+        protected bool UsesDaoJudgement => !IsMine && NoteManager.UsesDaoJudgement;
+
+        /// <summary>Gets the center of the head judgment window, including cabinet compensation when active.</summary>
+        protected float HeadJudgeTiming => JudgeTimingWithOffset + (UsesDaoJudgement ? 0.05f : 0f);
+
+        /// <summary>Gets the touch timestamp calibration for the active input path.</summary>
+        protected float TouchJudgeOffset => UsesDaoJudgement ? 0f : USERSETTING_TOUCHPANEL_OFFSET_SEC;
         public float ThisFrameSec
         {
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -256,11 +265,11 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                 return;
             }
 
-            var diffSec = currentSec - JudgeTimingWithOffset;
+            var diffSec = currentSec - HeadJudgeTiming;
             var isFast = diffSec < 0;
             JudgeDiff = diffSec * 1000;
             var diffMSec = MathF.Abs(diffSec * 1000);
-            var result = diffMSec switch
+            var result = UsesDaoJudgement ? DaoNoteJudgement.JudgeTap(JudgeDiff, IsEX) : diffMSec switch
             {
                 <= TAP_JUDGE_SEG_1ST_PERFECT_MSEC => JudgeGrade.Perfect,
                 <= TAP_JUDGE_SEG_2ND_PERFECT_MSEC => isFast ? JudgeGrade.FastPerfect2nd : JudgeGrade.LatePerfect2nd,
@@ -271,7 +280,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                 _ => isFast ? JudgeGrade.FastGood : JudgeGrade.LateGood
             };
 
-            if (IsEX)
+            if (IsEX && !UsesDaoJudgement)
             {
                 result = JudgeGrade.Perfect;
             }

@@ -252,6 +252,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
             {
                 TooLateCheck();
                 HeadCheck();
+                ReportHoldInput(_buttonPos);
                 MineHeadCheck();
                 MineBodyCheck();
                 BodyCheck();

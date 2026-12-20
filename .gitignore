@@ -172,8 +172,6 @@ out.log
 /Tools/AndroidJavaWrapper/src/**/*.meta
 !/Tools/AndroidJavaWrapper/src/**/*.e.cs.meta
 /Tools/CSharp/AndroidJavaWrapperGenerator/.work/
-/Tools/Tests/FFmpegValidation/bin
-/Tools/Tests/FFmpegValidation/obj
 /Runtime
 machine_description.json.bak
 # Unity license files

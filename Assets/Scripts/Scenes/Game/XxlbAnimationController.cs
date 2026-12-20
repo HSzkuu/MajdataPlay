@@ -13,28 +13,44 @@ namespace MajdataPlay.Scenes.Game
     public class XxlbAnimationController : MonoBehaviour
     {
         Image image;
-        Animator animator;
         public Sprite[] sprites;
 
         short dir = 0;
+        /// <summary>The scale of the indicator when it is at rest.</summary>
+        private Vector3 _restScale;
 
-        readonly int ANIMATOR_DANCE_HASH = Animator.StringToHash("dance");
+        /// <summary>The remaining time of the hit pulse.</summary>
+        private float _pulseRemaining;
+
+        /// <summary>The length in seconds of one hit pulse.</summary>
+        private const float PulseDuration = 0.23f;
 
         private void Awake()
         {
             Majdata<XxlbAnimationController>.Instance = this;
             image = GetComponent<Image>();
-            animator = GetComponent<Animator>();
+            _restScale = transform.localScale;
+        }
+
+        private void LateUpdate()
+        {
+            if (_pulseRemaining <= 0f)
+            {
+                return;
+            }
+            _pulseRemaining = Mathf.Max(0f, _pulseRemaining - Time.unscaledDeltaTime);
+            transform.localScale = _restScale * (1f + 0.14f * Mathf.Sin(Mathf.PI * _pulseRemaining / PulseDuration));
         }
 
         public void Stepping()
         {
-            animator.SetTrigger(ANIMATOR_DANCE_HASH);
+            _pulseRemaining = PulseDuration;
             image.sprite = sprites[1];
         }
 
         public void Dance(JudgeGrade result)
         {
+            _pulseRemaining = PulseDuration;
             switch (result)
             {
                 case JudgeGrade.Perfect:
@@ -42,7 +58,6 @@ namespace MajdataPlay.Scenes.Game
                 case JudgeGrade.FastPerfect3rd:
                 case JudgeGrade.LatePerfect2nd:
                 case JudgeGrade.LatePerfect3rd:
-                    animator.SetTrigger(ANIMATOR_DANCE_HASH);
                     if (dir == 0)//left
                     {
                         image.sprite = sprites[0];
@@ -63,7 +78,6 @@ namespace MajdataPlay.Scenes.Game
                     if (dir > 3) dir = 0;
                     break;
                 default:
-                    animator.SetTrigger(ANIMATOR_DANCE_HASH);
                     if (dir == 0)//left
                     {
                         image.sprite = sprites[3];

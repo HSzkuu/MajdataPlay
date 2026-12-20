@@ -373,7 +373,7 @@ namespace MajdataPlay.Scenes.List
             if (context.TryConsume(_actions.TouchMascot, UiTrigger.Pressed))
             {
                 MajInstances.AudioManager.PlaySFX(s_touchVoices[UnityEngine.Random.Range(0, s_touchVoices.Length)]);
-                XxlbAnimation.instance.PlayTouchAnimation();
+                XxlbAnimation.instance?.PlayTouchAnimation();
             }
             if (context.TryConsume(_actions.Favorite, UiTrigger.Pressed))
             {

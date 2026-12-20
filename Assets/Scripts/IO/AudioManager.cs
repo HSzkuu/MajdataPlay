@@ -60,7 +60,8 @@ namespace MajdataPlay.IO
             try
             {
                 var sfxDirectory = MajEnv.AssetsDirectory.FindDirectory("SFX");
-                var voiceDirectory = MajEnv.AssetsDirectory.FindDirectory("Voice");
+                var voiceDirectory = MajEnv.AssetsDirectory.FindDirectory("Voice") ??
+                    MajEnv.AssetsDirectory.FindDirectory("JudgementCues");
 
                 DontDestroyOnLoad(this);
 

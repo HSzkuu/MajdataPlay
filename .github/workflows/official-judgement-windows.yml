@@ -15,6 +15,10 @@ concurrency:
 jobs:
   windows:
     name: Windows x64
+    if: github.ref == 'refs/heads/official-judgement'
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      short_sha: ${{ steps.version.outputs.short_sha }}
     runs-on: ubuntu-latest
     env:
       UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
@@ -24,6 +28,22 @@ jobs:
         with:
           submodules: recursive
           persist-credentials: false
+
+      - name: Validate replacement assets
+        run: python3 Tools/CI/check_official_judgement_assets.py
+
+      - name: Read release version
+        id: version
+        run: |
+          version="$(awk '$1 == "bundleVersion:" {print $2; exit}' ProjectSettings/ProjectSettings.asset)"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          {
+            echo "version=$version"
+            echo "short_sha=${GITHUB_SHA::7}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Fetch the FFmpeg plugin's native libraries from Git LFS
+        run: bash Tools/CI/fetch_ffmpeg_lfs.sh
 
       - uses: actions/setup-dotnet@v5
         with:
@@ -67,6 +87,11 @@ jobs:
           buildsPath: Release
           versioning: None
 
+      - name: Verify Windows release contents
+        run: |
+          python3 Tools/CI/check_official_judgement_assets.py --build Release/StandaloneWindows64
+          cp LICENSE Release/StandaloneWindows64/LICENSE
+
       - name: Upload Windows x64 player
         uses: actions/upload-artifact@v7.0.2
         with:
@@ -84,7 +109,8 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      TAG: official-judgement-latest
+      VERSION: ${{ needs.windows.outputs.version }}
+      SHORT_SHA: ${{ needs.windows.outputs.short_sha }}
       ASSET: MajdataPlay-Official-Judgement-Windows-x64.zip
     steps:
       - name: Download Windows x64 player
@@ -93,17 +119,29 @@ jobs:
           name: MajdataPlay-Official-Judgement-Windows-x64
           path: dist
 
-      - name: Publish rolling release
+      - name: Publish versioned release
         run: |
           set -euo pipefail
+          tag="official-judgement-v${VERSION}-${SHORT_SHA}"
           zip -q -r "$ASSET" dist
+          source_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/tree/$GITHUB_SHA"
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           {
-            echo "Windows x64 build from commit \`$GITHUB_SHA\` on \`official-judgement\`."
+            echo "MajdataPlay Official Judgement $VERSION for Windows x64."
             echo
-            echo "Built by [Actions run $GITHUB_RUN_ID](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/$GITHUB_RUN_ID) with Unity 6000.3.17f1, automatically after every successful build."
+            echo "The Pulse Beacon and synthesized cues replace the upstream mascot artwork and voice."
+            echo
+            echo "Extract the ZIP and run \`dist/MajdataPlay-Official-Judgement.exe\`."
+            echo
+            echo "See the [corresponding GPLv3 source]($source_url) and [build log]($run_url)."
           } > "$RUNNER_TEMP/notes.md"
-          gh release delete "$TAG" --cleanup-tag -y || true
-          gh release create "$TAG" "$ASSET" \
+          if gh release view "$tag" --json isDraft,assets --jq \
+            '(.isDraft | not) and any(.assets[]; .name == "MajdataPlay-Official-Judgement-Windows-x64.zip" and .size > 0)' \
+            2>/dev/null | grep -qx true; then
+            exit 0
+          fi
+          gh release create "$tag" "$ASSET" \
             --target "$GITHUB_SHA" \
-            --title "MajdataPlay Official Judgement (Windows x64)" \
-            --notes-file "$RUNNER_TEMP/notes.md"
+            --title "MajdataPlay Official Judgement $VERSION (Windows x64)" \
+            --notes-file "$RUNNER_TEMP/notes.md" \
+            --latest

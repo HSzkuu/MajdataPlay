@@ -30,6 +30,8 @@ Simai is a maimai chart description language developed by [Celeca](https://twitt
 
 ## Installation
 
+The Official Judgement Windows x64 builds use the original Pulse Beacon artwork and synthesized cues. Extract the Windows ZIP and run `dist/MajdataPlay-Official-Judgement.exe`. The [release page](https://github.com/HSzkuu/MajdataPlay/releases/latest) includes the build and its source revision.
+
 See the [installation guide](https://docs.majdata.net/en/majdataplay/install) for stable and nightly builds, supported platforms and setup instructions.
 
 ## Documentation

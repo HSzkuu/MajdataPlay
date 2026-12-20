@@ -268,12 +268,12 @@ namespace MajdataPlay.Scenes.Result
             if (result.Acc.DX < 97)
             {
                 omg.text = "您输了";
-                xxlb.GetComponent<Animator>().SetTrigger("Bad");
+                xxlb.GetComponent<XxlbAnimation>()?.PlayBadAnimation();
             }
             else
             {
                 omg.text = "您赢了";
-                xxlb.GetComponent<Animator>().SetTrigger("Good");
+                xxlb.GetComponent<XxlbAnimation>()?.PlayGoodAnimation();
             }
 
             title.text = song.Title;

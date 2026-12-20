@@ -312,6 +312,14 @@ namespace MajdataPlay
             InitOthers();
         }
 
+        /// <summary>Builds the legacy external storage root for the given product name.</summary>
+        /// <param name="productName">The Unity product name, which identifies the installed edition.</param>
+        /// <returns>The Android Documents folder path shared by builds with the same product name.</returns>
+        internal static string GetLegacyStorageRoot(string productName)
+        {
+            return $"/sdcard/Documents/{productName.Replace(' ', '-')}";
+        }
+
         /// <summary>Resolves the platform's root, persistent, streaming assets, and cache directories, creating the writable roots.</summary>
         /// <remarks>
         /// Only Unity application paths are combined with <see cref="Path"/>; every child of a resolved handle is
@@ -334,7 +342,7 @@ namespace MajdataPlay
                 && AndroidStorageStartup.HasPermissions())
             {
                 // Permission requests finish before this step, so every dependent handle uses the final root.
-                const string legacyRootPath = "/sdcard/Documents/MajdataPlay";
+                var legacyRootPath = GetLegacyStorageRoot(Application.productName);
                 RootDirectory = FileSystem.Directory.Create(legacyRootPath);
                 if (RootDirectory.FindFile(".nomedia") is null)
                 {

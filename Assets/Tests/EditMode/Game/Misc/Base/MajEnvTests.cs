@@ -97,6 +97,15 @@ namespace MajdataPlay.Tests.Game.Misc.Base
             Assert.That(MajInstances.GameVersion.ToString(), Is.EqualTo("0.1.51"));
         }
 
+        /// <summary>Checks that each installed edition gets a distinct Android external storage root.</summary>
+        [Test]
+        public void LegacyStorageRoot_IsDerivedFromProductName()
+        {
+            Assert.That(MajEnv.GetLegacyStorageRoot("MajdataPlay"), Is.EqualTo("/sdcard/Documents/MajdataPlay"));
+            Assert.That(MajEnv.GetLegacyStorageRoot("MajdataPlay Official Judgement"), Is.EqualTo("/sdcard/Documents/MajdataPlay-Official-Judgement"));
+            Assert.That(MajEnv.GetLegacyStorageRoot("MajdataPlay Official Judgement Private"), Is.EqualTo("/sdcard/Documents/MajdataPlay-Official-Judgement-Private"));
+        }
+
         /// <summary>Checks that the writable application directories are created below the root and cache.</summary>
         [Test]
         public void InitDirectories_CreatesLayout()

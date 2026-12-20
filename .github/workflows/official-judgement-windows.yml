@@ -35,6 +35,23 @@ jobs:
       UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
       TARGET_PLATFORM: ${{ matrix.platform }}
     steps:
+      - name: Use the temporary disk for the workspace
+        run: |
+          if mountpoint -q /mnt; then
+            available="$(df -BG --output=avail /mnt | awk 'NR == 2 { gsub(/[^0-9]/, "", $1); print $1 }')"
+            if [[ "${available:-0}" -ge 50 ]]; then
+              sudo mkdir -p /mnt/workspace
+              sudo chown "$(id -u):$(id -g)" /mnt/workspace
+              sudo mount --bind /mnt/workspace "$GITHUB_WORKSPACE"
+              echo "Workspace is on /mnt (${available}G available)."
+              df -h "$GITHUB_WORKSPACE"
+            else
+              echo "::warning::/mnt has only ${available:-0}G; using the root disk."
+            fi
+          else
+            echo "/mnt is not a separate mount; using the root disk."
+          fi
+
       - uses: actions/checkout@v7.0.1
         with:
           submodules: recursive

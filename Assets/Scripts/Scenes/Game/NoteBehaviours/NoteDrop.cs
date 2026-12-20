@@ -110,7 +110,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
         protected bool UsesArcadeJudgement => !IsMine && NoteManager.UsesArcadeJudgement;
 
         /// <summary>Gets the center of the head judgment window, including the arcade timing adjustment when active.</summary>
-        protected float HeadJudgeTiming => JudgeTimingWithOffset + (UsesArcadeJudgement ? 0.05f : 0f);
+        protected float HeadJudgeTiming => JudgeTimingWithOffset + (!IsMine && NoteManager.UsesDaoInput ? 0.05f : 0f);
 
         /// <summary>Gets the touch timestamp calibration for the active input path.</summary>
         protected float TouchJudgeOffset => !IsMine && NoteManager.UsesDaoInput ? 0f : USERSETTING_TOUCHPANEL_OFFSET_SEC;

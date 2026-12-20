@@ -43,6 +43,18 @@ namespace MajdataPlay.IO
         private static int s_bassDeviceOutputStream;
         /// <summary>Applies global volume once, downstream from capture and all track gains.</summary>
         private static BassOutputGain? s_bassOutputGain;
+#if UNITY_IOS || UNITY_EDITOR_OSX
+        /// <summary>BASS resolves this name to the embedded iOS framework or the macOS dylib.</summary>
+        internal const string AppleOpusPluginName = "bassopus";
+#endif
+#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+        /// <summary>Owns the Opus registration made by this manager, if any.</summary>
+        private int _opusPlugin;
+#endif
+#if UNITY_ANDROID && !UNITY_EDITOR
+        /// <summary>Owns the AAC registration made by this manager, if any.</summary>
+        private int _aacPlugin;
+#endif
 
         /// <summary>Preserves per-source master volume on backends without a usable output effect.</summary>
         internal static float BassSourceGain => s_bassOutputGain is null ? MajEnv.UserSettings.Volume.Global.Clamp(0, 1) : 1f;
@@ -254,6 +266,12 @@ namespace MajdataPlay.IO
                         {
                             MajDebug.LogInfo("Audio", "[Bass]Init: " + Bass.Init());
                             Bass.LastError.LogInfo();
+#if UNITY_ANDROID && !UNITY_EDITOR
+                            _opusPlugin = RegisterDecoderPlugin("libbassopus.so");
+                            _aacPlugin = RegisterDecoderPlugin("libbass_aac.so");
+#elif UNITY_IOS && !UNITY_EDITOR
+                            _opusPlugin = RegisterDecoderPlugin(AppleOpusPluginName);
+#endif
                             GenerateMixingMatrix(Bass.Info.SpeakerCount);
                         }
                         break;
@@ -389,6 +407,25 @@ namespace MajdataPlay.IO
             }
         }
 
+#if UNITY_ANDROID || UNITY_IOS || UNITY_EDITOR
+        /// <summary>Registers a decoder before opening memory and HTTP streams so it precedes system codecs.</summary>
+        /// <param name="library">Bundled BASS decoder library name or path.</param>
+        /// <returns>The owned registration handle, or zero if already registered or unavailable.</returns>
+        internal static int RegisterDecoderPlugin(string library)
+        {
+            var plugin = Bass.PluginLoad(library);
+            if (plugin == 0)
+            {
+                var error = Bass.LastError;
+                if (error != Errors.Already)
+                {
+                    MajDebug.LogWarning("Audio", $"[Bass] Cannot register {System.IO.Path.GetFileName(library)} ({error}), using the default decoders.");
+                }
+            }
+            return plugin;
+        }
+#endif
+
         private void OnDestroy()
         {
             GameManager.OnAppPause -= OnAppPause;
@@ -429,6 +466,20 @@ namespace MajdataPlay.IO
                     }
                     Bass.Stop();
                     Bass.Free();
+#if UNITY_ANDROID && !UNITY_EDITOR
+                    if (_aacPlugin != 0)
+                    {
+                        Bass.PluginFree(_aacPlugin);
+                        _aacPlugin = 0;
+                    }
+#endif
+#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+                    if (_opusPlugin != 0)
+                    {
+                        Bass.PluginFree(_opusPlugin);
+                        _opusPlugin = 0;
+                    }
+#endif
                 }
                 catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException)
                 {
@@ -574,7 +625,12 @@ namespace MajdataPlay.IO
                     return null;
                 }
 
-                var wrapped = new PreRollAudioSample(sample, playback, wav.PreRollSeconds, wav);
+                var wrapped = new PreRollAudioSample(sample, playback, wav.PreRollSeconds, wav)
+                {
+#if UNITY_ANDROID || UNITY_EDITOR
+                    MusicReader = reader,
+#endif
+                };
                 MajDebug.LogInfo("Audio", $"[PreRoll] Float32 music at {reader.SampleRate} Hz, " +
                     $"{reader.Channels} channels and {preRollFrames} silent frames");
                 created = true;

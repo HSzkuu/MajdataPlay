@@ -10,7 +10,7 @@ permissions:
 
 concurrency:
   group: official-judgement-release-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -121,7 +121,7 @@ jobs:
         if: matrix.platform == 'StandaloneWindows64'
         run: |
           python3 Tools/CI/check_official_judgement_assets.py --build Release/StandaloneWindows64
-          cp LICENSE Release/StandaloneWindows64/LICENSE
+          sudo install -m 0644 LICENSE Release/StandaloneWindows64/LICENSE
 
       - name: Sign and verify Android APK
         if: matrix.platform == 'Android'
@@ -142,8 +142,8 @@ jobs:
             echo "::error::Expected one Android APK, found ${#packages[@]}."
             exit 1
           fi
-          mkdir -p Release/SignedAndroid
-          apk=Release/SignedAndroid/MajdataPlay-Official-Judgement-Android-arm64.apk
+          mkdir -p "$RUNNER_TEMP/SignedAndroid"
+          apk="$RUNNER_TEMP/SignedAndroid"/MajdataPlay-Official-Judgement-Android-arm64.apk
           "$apksigner" sign --ks "$keystore" --ks-type PKCS12 --ks-key-alias official-judgement \
             --ks-pass env:ANDROID_SIGNING_PASSWORD --key-pass env:ANDROID_SIGNING_PASSWORD \
             --out "$apk" "${packages[0]}"
@@ -165,7 +165,7 @@ jobs:
         uses: actions/upload-artifact@v7.0.2
         with:
           name: ${{ matrix.artifact }}
-          path: Release/SignedAndroid/*.apk
+          path: ${{ runner.temp }}/SignedAndroid/*.apk
           if-no-files-found: error
 
   release:

@@ -89,6 +89,8 @@ Shader "Maj/Common/Opaque"
 
                 if (_MajAlphaToMaskAvailable > 0.5)
                 {
+                    // Discard transparent texels before alpha to coverage can write any depth.
+                    clip(color.a - 0.0001);
                     // 标准最小 A2C：直接以原 Alpha 控制样本覆盖，不估算、不重映射 cutoff。
                     // Alpha=0 的样本不写颜色/深度；Blend Off 与不透明队列保持不变。
                     return color;

@@ -35,8 +35,10 @@ namespace HidSharp
         public readonly List<byte[]> Writes = new();
         int _writeCount;
         public int WriteCount => Volatile.Read(ref _writeCount);
+        public volatile Action? BeforeWrite;
         public void Write(ReadOnlySpan<byte> data)
         {
+            BeforeWrite?.Invoke();
             lock (Writes) Writes.Add(data.ToArray());
             Interlocked.Increment(ref _writeCount);
         }

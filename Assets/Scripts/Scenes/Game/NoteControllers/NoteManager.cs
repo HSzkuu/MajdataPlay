@@ -103,8 +103,9 @@ namespace MajdataPlay.Scenes.Game.Notes.Controllers
 
         /// <summary>Checks the current touch level for a hold body.</summary>
         /// <param name="area">The logical sensor assigned to the hold.</param>
+        /// <param name="useGameplayFrame">Uses the staged DAO level for the body of a Touch Hold.</param>
         /// <returns>Whether that sensor is pressed.</returns>
-        internal bool IsHoldSensorPressed(SensorArea area)
+        internal bool IsHoldSensorPressed(SensorArea area, bool useGameplayFrame = false)
         {
 #if UNITY_ANDROID
             if (UsesArcadeJudgement)
@@ -112,7 +113,8 @@ namespace MajdataPlay.Scenes.Game.Notes.Controllers
                 return GameDeviceManager.ScreenTouchPanel.IsSensorHeld(area);
             }
 #endif
-            return UsesDaoInput ? InputManager.HoldSensorStatus[(int)area] == SwitchStatus.On :
+            return UsesDaoInput && !useGameplayFrame
+                ? InputManager.HoldSensorStatus[(int)area] == SwitchStatus.On :
                 CheckSensorStatusInThisFrame(area, SwitchStatus.On);
         }
 

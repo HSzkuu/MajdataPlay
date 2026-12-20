@@ -384,9 +384,16 @@ internal static partial class Program
         report[3] = 0;
         device.Feed(report);
         device.OnPreUpdate();
+        Check(device.GameplayTouch.Current == center && device.GameplayTouch.Pressed == 0,
+            "A press and release between game frames survives until the arcade sample");
+        device.OnPreUpdate();
+        Check(device.GameplayTouch.Held == center && device.GameplayTouch.Pressed == center && device.GameplayTouch.Current == 0,
+            "A short contact is delivered for one gameplay frame and releases without another report");
         device.OnPreUpdate();
         Check(device.GameplayTouch.Held == 0 && device.GameplayTouch.Pressed == 0,
-            "A pulse that ends before the report is sampled has no gameplay edge or held state");
+            "The next frame cannot reuse the latched touch");
+        device.DisconnectForTest();
+        device.OnPreUpdate();
 
         report[3] = 1;
         report[5] = 128;
@@ -460,13 +467,16 @@ internal static partial class Program
         led.RefreshRateMs = 16;
         static double PollingMs(DaoCompositeDevice device) =>
             ((TimeSpan)typeof(DaoCompositeDevice).GetProperty("PollingInterval", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(device)!).TotalMilliseconds;
-        Check(PollingMs(new DaoCompositeDevice(true)) == 16, "Combined Dao polling honors fastest LED capability");
+        Check(PollingMs(new DaoCompositeDevice(true)) == 50, "Combined Dao input polling follows the input devices independently of LEDs");
         input.TouchPanel.Enable = false;
         Check(PollingMs(new DaoCompositeDevice(false)) == 100, "Button-only Dao uses button polling rate");
         input.ButtonRing.Enable = false;
         input.TouchPanel.Enable = true;
         Check(PollingMs(new DaoCompositeDevice(false)) == 50, "Touch-only Dao uses touch polling rate");
+        input.TouchPanel.Enable = false;
+        Check(PollingMs(new DaoCompositeDevice(true)) == 16, "LED-only Dao follows the LED refresh interval");
         input.ButtonRing.Enable = true;
+        input.TouchPanel.Enable = true;
         input.ButtonRing.PollingRateMs = 0;
         input.TouchPanel.PollingRateMs = 0;
         led.RefreshRateMs = 0;
@@ -616,6 +626,34 @@ internal static partial class Program
             Check(SpinWait.SpinUntil(() => device.ReadCount > 0 && device.Transport.WriteCount > 0, 2000),
                 "Combined Dao performs input reads and LED writes");
             Check(device.ConnectCount == 1, "Combined Dao opens its HID connection once");
+            using (var writing = new ManualResetEventSlim())
+            using (var releaseWrite = new ManualResetEventSlim())
+            {
+                device.Transport.BeforeWrite = () =>
+                {
+                    writing.Set();
+                    releaseWrite.Wait(TimeSpan.FromSeconds(5));
+                };
+                var previousWrites = device.Transport.WriteCount;
+                try
+                {
+                    device.WriteLeds(new Color[8], 63);
+                    Check(writing.Wait(2000), "An LED change starts the separate writer");
+                    var readsWhileBlocked = device.ReadCount;
+                    Check(SpinWait.SpinUntil(() => device.ReadCount > readsWhileBlocked, 2000),
+                        "A blocked LED write does not pause HID input reads");
+                }
+                finally
+                {
+                    device.Transport.BeforeWrite = null;
+                    releaseWrite.Set();
+                    if (writing.IsSet)
+                    {
+                        Check(SpinWait.SpinUntil(() => device.Transport.WriteCount > previousWrites, 2000),
+                            "The blocked LED report completes after release");
+                    }
+                }
+            }
             var report = new byte[8];
             report[1] = 1;
             report[6] = 1;

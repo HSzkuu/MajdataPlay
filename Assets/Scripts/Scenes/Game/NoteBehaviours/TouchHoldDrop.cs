@@ -578,7 +578,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                 }
                 return;
             }
-            var on = NoteManager.IsHoldSensorPressed(SensorPos);
+            var on = NoteManager.IsHoldSensorPressed(SensorPos, useGameplayFrame: true);
 
             if(BodyGroupInfo is not null)
             {

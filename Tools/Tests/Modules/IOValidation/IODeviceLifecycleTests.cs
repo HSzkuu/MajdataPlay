@@ -31,6 +31,9 @@ internal static class IODeviceLifecycleTests
             device.Dispose();
             Check(stopwatch.Elapsed < TimeSpan.FromSeconds(2), "Disposal did not unblock pending I/O.");
             Check(!device.IsConnected, "A disposed device remained connected.");
+            // Dispose waits for a bounded join, so a scheduled worker can notify after it returns.
+            Check(SpinWait.SpinUntil(() => Volatile.Read(ref device.DisconnectedCount) != 0, TimeSpan.FromSeconds(5)),
+                "Disposal must notify disconnection even if worker shutdown takes longer than the bounded join.");
             Check(device.DisconnectedCount == 1, "Disconnect notification must run once for the connection.");
             device.Dispose();
             Check(device.DisconnectedCount == 1, "Repeated disposal notified disconnection twice.");

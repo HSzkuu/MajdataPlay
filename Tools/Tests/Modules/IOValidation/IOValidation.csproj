@@ -41,6 +41,7 @@
     <Compile Include="../../../../Assets/Scripts/IO/KeyboardHelper.cs" Link="Production/KeyboardHelper.cs" />
     <Compile Include="../../../../Assets/Scripts/IO/Base/KeyCode.cs" Link="Production/KeyCode.cs" />
     <Compile Include="../../../../Assets/Scripts/IO/Base/Enums/ButtonZone.cs" Link="Production/ButtonZone.cs" />
+    <Compile Include="../../../../Assets/Scripts/IO/Base/Enums/SensorArea.cs" Link="Production/SensorArea.cs" />
     <Compile Include="../../../../Assets/Scripts/IO/Devices/GameDeviceManager.cs" Link="Production/GameDeviceManager.cs" />
     <Compile Include="../../../../Assets/Scripts/IO/Base/PipePacket.cs" Link="Production/PipePacket.cs" />
     <Compile Include="../../../../Assets/Plugins/MajdataPlay/Buffers/SpanBuffer.cs" Link="Production/SpanBuffer.cs" />

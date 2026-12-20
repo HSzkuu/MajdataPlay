@@ -22,6 +22,10 @@ namespace MajdataPlay.IO
         readonly HashSet<int> _seenPointers = new();
         readonly List<int> _removedPointers = new(32);
 
+        // Excludes ended contacts while preserving them in the click and UI frame.
+        private ulong _heldButtons;
+        private ulong _heldSensors;
+
         public ReadOnlySpan<int> ButtonClickedCount => _buttonClickedCount;
         public ReadOnlySpan<int> SensorClickedCount => _sensorClickedCount;
 
@@ -183,6 +187,20 @@ namespace MajdataPlay.IO
             foreach (var id in _removedPointers)
                 _positions.Remove(id);
 
+            _heldButtons = 0;
+            _heldSensors = 0;
+            foreach (var position in _positions.Values)
+            {
+                var buttons = position & 0xFFF;
+                _heldSensors |= (position >> 12) & ((1UL << 34) - 1);
+                if ((position & (1UL << 63)) != 0)
+                {
+                    _heldSensors |= buttons & 0xFF;
+                    buttons &= ~0xFFUL;
+                }
+                _heldButtons |= buttons;
+            }
+
             _buttons.Publish(_buttonStates, _buttonPressTicks);
             _sensors.Publish(_sensorStates, _sensorPressTicks);
             _buttons.OnPreUpdate();
@@ -219,6 +237,9 @@ namespace MajdataPlay.IO
                 }
             }
         }
+        internal bool IsButtonHeld(int index) => (_heldButtons & (1UL << index)) != 0;
+        internal bool IsSensorHeld(int index) => (_heldSensors & (1UL << index)) != 0;
+
         public bool IsButtonCurrentlyOn(int index) => _buttons.IsCurrentlyOn(index);
         public bool IsSensorCurrentlyOn(int index) => _sensors.IsCurrentlyOn(index);
     }

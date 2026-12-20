@@ -66,6 +66,17 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
         /// <summary>Counts the consecutive released frames after the last pressed frame of a cabinet hold.</summary>
         protected int DaoHoldReleasedFrames { get; set; }
 
+        /// <summary>Checks the two cabinet frames of hold-release tolerance at the active input rate.</summary>
+        /// <param name="releasedSeconds">The elapsed release time measured on Android.</param>
+        protected bool IsArcadeReleaseForgiven(float releasedSeconds)
+        {
+#if UNITY_ANDROID
+            return releasedSeconds < 2f / 60f;
+#else
+            return DaoHoldReleasedFrames++ < 2;
+#endif
+        }
+
         /// <summary>Gets or sets whether the player hit the head or held the body at least once.</summary>
         protected bool DaoHoldActivated { get; set; }
 
@@ -99,7 +110,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                 return headGrade;
             }
 
-            if (UsesDaoJudgement)
+            if (UsesArcadeJudgement)
             {
                 return DaoNoteJudgement.JudgeHold(headGrade, Length - ingoreTimeSec, PlayerReleaseTimeSec, DaoHoldActivated);
             }

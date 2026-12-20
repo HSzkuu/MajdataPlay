@@ -87,6 +87,25 @@ namespace MajdataPlay.IO
             }
         }
 
+        /// <summary>Gets whether Modern mode uses the shared arcade timing and note rules.</summary>
+        internal static bool UsesArcadeJudgement
+        {
+            get
+            {
+#if UNITY_ANDROID
+                return MajEnv.UserSettings?.Judge.Mode == MajdataPlay.Settings.JudgeModeOption.Modern;
+#else
+                return UsesDaoTouchJudgement;
+#endif
+            }
+        }
+
+#if UNITY_ANDROID
+        /// <summary>Checks the live outer button state for a hold on Android.</summary>
+        internal static bool IsHoldButtonPressed(ButtonZone button) =>
+            GameDeviceManager.ScreenTouchPanel.IsButtonHeld((int)button) || ButtonRing.IsCurrentlyOn(button);
+#endif
+
         /// <summary>Gets the current gameplay touch levels in logical sensor order.</summary>
         internal static ReadOnlySpan<SwitchStatus> GameplaySensorStatus =>
             UsesDaoTouchJudgement ? _gameplaySensorStatus : _sensorStatusInThisFrame;

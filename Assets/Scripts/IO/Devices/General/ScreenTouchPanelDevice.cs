@@ -42,7 +42,7 @@ namespace MajdataPlay.IO
                     var radius = touch.radius.magnitude;
                     var pressTicks = GetPressTicks(touch, InputClock.Now);
                     _state.AddPointer(touch.touchId, touch.screenPosition,
-                        radius / platformRadiusAdjust, touch.ended, camera, pressTicks);
+                        radius / platformRadiusAdjust, touch.ended || touch.phase == TouchPhase.Canceled, camera, pressTicks);
                     if (radius > _maxTouchRadius)
                     {
                         MajDebug.LogInfo($"Touch radius: {radius}");
@@ -93,6 +93,17 @@ namespace MajdataPlay.IO
             _state.ReadTouchPanel(states, hadOn, hadOff);
         public void ReadTouchPanelEdgeTicks(Span<long> pressTicks, Span<long> releaseTicks) =>
             _state.ReadTouchPanelEdgeTicks(pressTicks, releaseTicks);
+        internal bool IsButtonHeld(int index) => _state.IsButtonHeld(index);
+
+        /// <summary>Checks the live contact level for a logical sensor, merging the two center halves.</summary>
+        internal bool IsSensorHeld(SensorArea area)
+        {
+            const int center = (int)SensorArea.C;
+            var index = (int)area;
+            return _state.IsSensorHeld(index <= center ? index : index + 1) ||
+                   (index == center && _state.IsSensorHeld(center + 1));
+        }
+
         public bool IsButtonCurrentlyOn(int index) => _state.IsButtonCurrentlyOn(index);
         public bool IsSensorCurrentlyOn(int index) => _state.IsSensorCurrentlyOn(index);
     }

@@ -350,7 +350,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
             {
                 TooLateCheck();
                 HeadCheck();
-                ReportHoldInput(!UsesDaoJudgement && IsUseButtonRingForTouch ? _buttonPos : null);
+                ReportHoldInput(!UsesArcadeJudgement && IsUseButtonRingForTouch ? _buttonPos : null);
                 MineHeadCheck();
                 MineBodyCheck();
                 BodyCheck();
@@ -497,7 +497,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
             }
 
 #if !(UNITY_ANDROID || UNITY_IOS)
-            if (!UsesDaoJudgement && IsUseButtonRingForTouch && _buttonPos is { } button)
+            if (!UsesArcadeJudgement && IsUseButtonRingForTouch && _buttonPos is { } button)
             {
                 while (!IsJudged && NoteManager.TryUseButtonClickEvent(button, ThisFrameSec, out var buttonTime))
                 {
@@ -578,7 +578,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                 }
                 return;
             }
-            var on = NoteManager.CheckSensorStatusInThisFrame(SensorPos, SwitchStatus.On);
+            var on = NoteManager.IsHoldSensorPressed(SensorPos);
 
             if(BodyGroupInfo is not null)
             {
@@ -604,8 +604,8 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
             else
             {
                 var isNeverBeenReleased = _lastHoldState != HOLD_STATE_RELEASED;
-                var isForgiving = UsesDaoJudgement
-                    ? _lastHoldState == HOLD_STATE_PRESSED && DaoHoldReleasedFrames++ < 2
+                var isForgiving = UsesArcadeJudgement
+                    ? _lastHoldState == HOLD_STATE_PRESSED && IsArcadeReleaseForgiven(_waitReleaseTimeSec)
                     : _waitReleaseTimeSec <= DELUXE_HOLD_RELEASE_IGNORE_TIME_SEC;
                 var isHeadJudged = _lastHeadState != HOLD_HEAD_STATE_NOT_JUDGED;
                 if (isHeadJudged && isNeverBeenReleased && isForgiving)

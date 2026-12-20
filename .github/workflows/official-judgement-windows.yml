@@ -1,4 +1,4 @@
-name: Official Judgement Windows
+name: Official Judgement builds
 
 on:
   push:
@@ -9,20 +9,31 @@ permissions:
   contents: read
 
 concurrency:
-  group: official-judgement-windows-${{ github.ref }}
-  cancel-in-progress: true
+  group: official-judgement-release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  windows:
-    name: Windows x64
+  build:
+    name: ${{ matrix.name }}
     if: github.ref == 'refs/heads/official-judgement'
     outputs:
       version: ${{ steps.version.outputs.version }}
       short_sha: ${{ steps.version.outputs.short_sha }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x64
+            platform: StandaloneWindows64
+            artifact: MajdataPlay-Official-Judgement-Windows-x64
+          - name: Android ARM64
+            platform: Android
+            artifact: MajdataPlay-Official-Judgement-Android-arm64
     env:
       UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
       UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+      TARGET_PLATFORM: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -40,6 +51,7 @@ jobs:
           {
             echo "version=$version"
             echo "short_sha=${GITHUB_SHA::7}"
+            echo "android_version_code=$((100000 + GITHUB_RUN_NUMBER))"
           } >> "$GITHUB_OUTPUT"
 
       - name: Fetch the FFmpeg plugin's native libraries from Git LFS
@@ -59,10 +71,26 @@ jobs:
             exit 1
           fi
 
+      - name: Verify Android signing settings
+        if: matrix.platform == 'Android'
+        env:
+          ANDROID_SIGNING_KEY: ${{ secrets.OFFICIAL_JUDGEMENT_ANDROID_KEYSTORE }}
+          ANDROID_SIGNING_PASSWORD: ${{ secrets.OFFICIAL_JUDGEMENT_ANDROID_PASSWORD }}
+        run: |
+          if [[ -z "$ANDROID_SIGNING_KEY" || -z "$ANDROID_SIGNING_PASSWORD" ]]; then
+            echo '::error::Configure the Official Judgement Android signing secrets.'
+            exit 1
+          fi
+
       - name: Free disk space
         run: |
           df -h /
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache \
+          if [[ "$TARGET_PLATFORM" == Android ]]; then
+            sudo rm -rf "$ANDROID_HOME/ndk" "$ANDROID_HOME/system-images"
+          else
+            sudo rm -rf /usr/local/lib/android
+          fi
+          sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache \
             /usr/local/share/boost /usr/local/lib/node_modules /usr/local/share/chromium \
             /usr/local/apps /opt/az /usr/local/share/powershell /opt/microsoft \
             /usr/local/share/cmake /usr/share/swift /var/lib/apt/lists
@@ -74,34 +102,75 @@ jobs:
         uses: actions/cache@v6.1.0
         with:
           path: Library
-          key: Unity-Windows-${{ hashFiles('ProjectSettings/ProjectVersion.txt', 'ProjectSettings/**', 'Packages/manifest.json', 'Packages/packages-lock.json') }}
-          restore-keys: Unity-Windows-
+          key: Unity-${{ matrix.platform }}-${{ hashFiles('ProjectSettings/ProjectVersion.txt', 'ProjectSettings/**', 'Packages/manifest.json', 'Packages/packages-lock.json') }}
+          restore-keys: Unity-${{ matrix.platform }}-
 
-      - name: Build Windows x64 player
+      - name: Build player
         uses: game-ci/unity-builder@v6.0.0
         with:
           cliVersion: v0.1.77
           unityVersion: 6000.3.17f1
-          targetPlatform: StandaloneWindows64
+          targetPlatform: ${{ matrix.platform }}
           buildName: MajdataPlay-Official-Judgement
           buildsPath: Release
           versioning: None
+          androidVersionCode: ${{ steps.version.outputs.android_version_code }}
+          androidExportType: androidPackage
 
       - name: Verify Windows release contents
+        if: matrix.platform == 'StandaloneWindows64'
         run: |
           python3 Tools/CI/check_official_judgement_assets.py --build Release/StandaloneWindows64
           cp LICENSE Release/StandaloneWindows64/LICENSE
 
+      - name: Sign and verify Android APK
+        if: matrix.platform == 'Android'
+        env:
+          ANDROID_SIGNING_KEY: ${{ secrets.OFFICIAL_JUDGEMENT_ANDROID_KEYSTORE }}
+          ANDROID_SIGNING_PASSWORD: ${{ secrets.OFFICIAL_JUDGEMENT_ANDROID_PASSWORD }}
+        run: |
+          set -euo pipefail
+          mapfile -t apksigners < <(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V)
+          apksigner="${apksigners[-1]}"
+          aapt="$(dirname "$apksigner")/aapt"
+          keystore="$(mktemp "$RUNNER_TEMP/official-judgement.XXXXXX.p12")"
+          trap 'rm -f "$keystore"' EXIT
+          printf '%s' "$ANDROID_SIGNING_KEY" | base64 --decode > "$keystore"
+
+          mapfile -t packages < <(find Release/Android -name '*.apk' -type f)
+          if [[ "${#packages[@]}" != 1 ]]; then
+            echo "::error::Expected one Android APK, found ${#packages[@]}."
+            exit 1
+          fi
+          mkdir -p Release/SignedAndroid
+          apk=Release/SignedAndroid/MajdataPlay-Official-Judgement-Android-arm64.apk
+          "$apksigner" sign --ks "$keystore" --ks-type PKCS12 --ks-key-alias official-judgement \
+            --ks-pass env:ANDROID_SIGNING_PASSWORD --key-pass env:ANDROID_SIGNING_PASSWORD \
+            --out "$apk" "${packages[0]}"
+          "$apksigner" verify --verbose --print-certs "$apk"
+          package_name="$("$aapt" dump badging "$apk" | awk -F"'" '/^package: name=/ {print $2}')"
+          [[ "$package_name" == net.majdata.majdataplay.officialjudgement ]]
+          python3 Tools/CI/check_official_judgement_assets.py --apk "$apk"
+
       - name: Upload Windows x64 player
+        if: matrix.platform == 'StandaloneWindows64'
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: MajdataPlay-Official-Judgement-Windows-x64
+          name: ${{ matrix.artifact }}
           path: Release/StandaloneWindows64/
           if-no-files-found: error
 
+      - name: Upload Android ARM64 APK
+        if: matrix.platform == 'Android'
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ${{ matrix.artifact }}
+          path: Release/SignedAndroid/*.apk
+          if-no-files-found: error
+
   release:
-    name: Publish Windows release
-    needs: windows
+    name: Publish Windows and Android release
+    needs: build
     runs-on: ubuntu-latest
     permissions:
       actions: read
@@ -109,9 +178,10 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      VERSION: ${{ needs.windows.outputs.version }}
-      SHORT_SHA: ${{ needs.windows.outputs.short_sha }}
-      ASSET: MajdataPlay-Official-Judgement-Windows-x64.zip
+      VERSION: ${{ needs.build.outputs.version }}
+      SHORT_SHA: ${{ needs.build.outputs.short_sha }}
+      WINDOWS_ASSET: MajdataPlay-Official-Judgement-Windows-x64.zip
+      ANDROID_ASSET: MajdataPlay-Official-Judgement-Android-arm64.apk
     steps:
       - name: Download Windows x64 player
         uses: actions/download-artifact@v8.0.2
@@ -119,29 +189,35 @@ jobs:
           name: MajdataPlay-Official-Judgement-Windows-x64
           path: dist
 
+      - name: Download Android ARM64 APK
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: MajdataPlay-Official-Judgement-Android-arm64
+
       - name: Publish versioned release
         run: |
           set -euo pipefail
           tag="official-judgement-v${VERSION}-${SHORT_SHA}"
-          zip -q -r "$ASSET" dist
+          zip -q -r "$WINDOWS_ASSET" dist
           source_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/tree/$GITHUB_SHA"
           run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           {
-            echo "MajdataPlay Official Judgement $VERSION for Windows x64."
+            echo "MajdataPlay Official Judgement $VERSION for Windows x64 and Android ARM64."
             echo
             echo "The Pulse Beacon and synthesized cues replace the upstream mascot artwork and voice."
             echo
-            echo "Extract the ZIP and run \`dist/MajdataPlay-Official-Judgement.exe\`."
+            echo "- Windows x64. Extract the ZIP and run \`dist/MajdataPlay-Official-Judgement.exe\`."
+            echo "- Android ARM64. Install the signed APK and select Modern judgment for touchscreen play."
             echo
             echo "See the [corresponding GPLv3 source]($source_url) and [build log]($run_url)."
           } > "$RUNNER_TEMP/notes.md"
           if gh release view "$tag" --json isDraft,assets --jq \
-            '(.isDraft | not) and any(.assets[]; .name == "MajdataPlay-Official-Judgement-Windows-x64.zip" and .size > 0)' \
+            '(.isDraft | not) and ([.assets[] | select(.size > 0) | .name] | contains(["MajdataPlay-Official-Judgement-Windows-x64.zip", "MajdataPlay-Official-Judgement-Android-arm64.apk"]))' \
             2>/dev/null | grep -qx true; then
             exit 0
           fi
-          gh release create "$tag" "$ASSET" \
+          gh release create "$tag" "$WINDOWS_ASSET" "$ANDROID_ASSET" \
             --target "$GITHUB_SHA" \
-            --title "MajdataPlay Official Judgement $VERSION (Windows x64)" \
+            --title "MajdataPlay Official Judgement $VERSION" \
             --notes-file "$RUNNER_TEMP/notes.md" \
             --latest

@@ -1,7 +1,8 @@
-"""Validate the assets used by the Official Judgement Windows release."""
+"""Validate the assets used by Official Judgement releases."""
 
 import argparse
 import wave
+import zipfile
 from pathlib import Path
 
 CUES = Path("Assets/StreamingAssets/JudgementCues")
@@ -60,10 +61,38 @@ def check_player(build, cues):
     print(f"Validated {executable.name}, bundled cues and the FFmpeg Windows bridge")
 
 
+def check_apk(apk, cues):
+    with zipfile.ZipFile(apk) as archive:
+        entries = set(archive.namelist())
+        if any(path.startswith("assets/Voice/") for path in entries):
+            raise SystemExit(f"Reserved voice folder in {apk}")
+        actual = {path for path in entries if path.startswith(f"assets/{CUES.name}/") and path.endswith(".wav")}
+        expected = {f"assets/{CUES.name}/{cue.name}" for cue in cues}
+        if actual != expected:
+            raise SystemExit(f"Android APK has a different cue list: {apk}")
+        for cue in cues:
+            if cue.read_bytes() != archive.read(f"assets/{CUES.name}/{cue.name}"):
+                raise SystemExit(f"Android build changed {cue.name}")
+        architectures = {path.split("/")[1] for path in entries if path.startswith("lib/") and path.endswith(".so")}
+        if architectures != {"arm64-v8a"}:
+            raise SystemExit(f"Unexpected Android APK architectures: {sorted(architectures)}")
+        for filename in ("libil2cpp.so", "libFFmpegUnityBridge.so"):
+            path = f"lib/arm64-v8a/{filename}"
+            if path not in entries:
+                raise SystemExit(f"Missing Android native library: {path}")
+            with archive.open(path) as library:
+                if library.read(5) != b"\x7fELF\x02":
+                    raise SystemExit(f"Not a 64-bit ELF library: {path}")
+    print(f"Validated {apk.name}, bundled cues and Android ARM64 native libraries")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build", type=Path, help="also validate the Windows player directory")
+    parser.add_argument("--apk", type=Path, help="also validate the signed Android APK")
     args = parser.parse_args()
     source_cues = check_source()
     if args.build:
         check_player(args.build, source_cues)
+    if args.apk:
+        check_apk(args.apk, source_cues)

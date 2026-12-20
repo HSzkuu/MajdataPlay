@@ -271,7 +271,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                 return;
             }
 #if !(UNITY_ANDROID || UNITY_IOS)
-            if (!UsesDaoJudgement && IsUseButtonRingForTouch && _buttonPos is { } button)
+            if (!UsesArcadeJudgement && IsUseButtonRingForTouch && _buttonPos is { } button)
             {
                 while (!IsJudged && NoteManager.TryUseButtonClickEvent(button, ThisFrameSec, out var buttonTime))
                 {

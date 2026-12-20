@@ -83,15 +83,36 @@ namespace MajdataPlay.Scenes.Game.Notes.Controllers
         /// <summary>The next click to consume for each logical sensor.</summary>
         private readonly int[] _sensorClickCursors = new int[InputClickFrame.SensorCount];
 
-        /// <summary>Gets whether this chart uses cabinet judgment with a DAO touch panel.</summary>
-        internal bool UsesDaoJudgement => InputManager.UsesDaoTouchJudgement && !USERSETTING_IS_AUTOPLAY;
+        /// <summary>Gets whether this chart uses the arcade note rules for manual input.</summary>
+        internal bool UsesArcadeJudgement => InputManager.UsesArcadeJudgement && !USERSETTING_IS_AUTOPLAY;
+
+        /// <summary>Gets whether this chart uses the DAO cabinet's sampled reports.</summary>
+        internal bool UsesDaoInput => UsesArcadeJudgement && InputManager.UsesDaoTouchJudgement;
+
+        /// <summary>Checks the live outer button state for a hold.</summary>
+        internal bool IsHoldButtonPressed(ButtonZone? button)
+        {
+#if UNITY_ANDROID
+            if (UsesArcadeJudgement && button is { } zone)
+            {
+                return InputManager.IsHoldButtonPressed(zone);
+            }
+#endif
+            return CheckButtonStatusInThisFrame(button, SwitchStatus.On);
+        }
 
         /// <summary>Checks the current touch level for a hold body.</summary>
         /// <param name="area">The logical sensor assigned to the hold.</param>
         /// <returns>Whether that sensor is pressed.</returns>
         internal bool IsHoldSensorPressed(SensorArea area)
         {
-            return UsesDaoJudgement ? InputManager.HoldSensorStatus[(int)area] == SwitchStatus.On :
+#if UNITY_ANDROID
+            if (UsesArcadeJudgement)
+            {
+                return GameDeviceManager.ScreenTouchPanel.IsSensorHeld(area);
+            }
+#endif
+            return UsesDaoInput ? InputManager.HoldSensorStatus[(int)area] == SwitchStatus.On :
                 CheckSensorStatusInThisFrame(area, SwitchStatus.On);
         }
 
@@ -360,7 +381,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Controllers
         /// <returns>Whether the click can be judged.</returns>
         bool TryGetClickJudgeTime(long ticks, float fallbackSec, float inputOffsetSec, in Range<float>? judgeWindow, out float seconds)
         {
-            var provider = ticks != 0 && !UsesDaoJudgement && MajEnv.SystemSettings.Debug.InputTimestampJudge
+            var provider = ticks != 0 && !UsesDaoInput && MajEnv.SystemSettings.Debug.InputTimestampJudge
                 ? NoteTimeProvider : null;
             if (provider is null || !provider.TryGetMusicTimeAt(ticks, out seconds))
             {
@@ -380,7 +401,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Controllers
             InputManager.GameplaySensorStatus.CopyTo(_sensorStatusInThisFrame);
 
 #if !(UNITY_ANDROID || UNITY_IOS)
-            if (_isUseButtonRingForTouch && !UsesDaoJudgement)
+            if (_isUseButtonRingForTouch && !UsesArcadeJudgement)
             {
                 for (var i = 0; i < InputClickFrame.ButtonCount; i++)
                 {
@@ -455,7 +476,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Controllers
 #if UNITY_ANDROID || UNITY_IOS
             return false;
 #else
-            return !USERSETTING_IS_AUTOPLAY && !UsesDaoJudgement && _isUseButtonRingForTouch && index < InputClickFrame.ButtonCount &&
+            return !USERSETTING_IS_AUTOPLAY && !UsesArcadeJudgement && _isUseButtonRingForTouch && index < InputClickFrame.ButtonCount &&
                    _sensorStatusInPreviousFrame[index] == SwitchStatus.Off;
 #endif
         }
@@ -556,7 +577,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Controllers
             }
 
             var index = (int)zone;
-            if (UsesDaoJudgement && (_buttonClickCursors[index] != 0 || _sensorClickCursors[index] != 0))
+            if (UsesArcadeJudgement && (_buttonClickCursors[index] != 0 || _sensorClickCursors[index] != 0))
             {
                 return false;
             }
@@ -609,7 +630,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Controllers
             }
 
             var index = (int)area;
-            if (UsesDaoJudgement && (_sensorClickCursors[index] != 0 ||
+            if (UsesArcadeJudgement && (_sensorClickCursors[index] != 0 ||
                 (index < InputClickFrame.ButtonCount && _buttonClickCursors[index] != 0)))
             {
                 return false;

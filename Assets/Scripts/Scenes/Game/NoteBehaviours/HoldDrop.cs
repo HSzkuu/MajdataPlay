@@ -146,7 +146,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
             }
             else
             {
-                var bodyTiming = UsesDaoJudgement ? JudgeTiming : JudgeTimingWithOffset;
+                var bodyTiming = UsesArcadeJudgement ? JudgeTiming : JudgeTimingWithOffset;
                 _bodyCheckRange = new Range<float>(bodyTiming + HOLD_HEAD_IGNORE_LENGTH_SEC, bodyTiming + Length - HOLD_TAIL_IGNORE_LENGTH_SEC, ContainsType.Closed);
             }
 
@@ -518,7 +518,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
             {
                 return;
             }
-            var isButtonPressed = NoteManager.CheckButtonStatusInThisFrame(_buttonPos, SwitchStatus.On);
+            var isButtonPressed = NoteManager.IsHoldButtonPressed(_buttonPos);
             var isSensorPressed = NoteManager.IsHoldSensorPressed(SensorPos);
             var isPressed = isButtonPressed || isSensorPressed;
 
@@ -556,8 +556,8 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                 else
                 {
                     var isNeverBeenReleased = _lastHoldState != HOLD_STATE_RELEASED;
-                    var isForgiving = UsesDaoJudgement
-                        ? _lastHoldState == HOLD_STATE_PRESSED && DaoHoldReleasedFrames++ < 2
+                    var isForgiving = UsesArcadeJudgement
+                        ? _lastHoldState == HOLD_STATE_PRESSED && IsArcadeReleaseForgiven(_waitReleaseTimeSec)
                         : _waitReleaseTimeSec <= DELUXE_HOLD_RELEASE_IGNORE_TIME_SEC;
                     var isHeadJudged = _lastHeadState != HOLD_HEAD_STATE_NOT_JUDGED;
                     if (isHeadJudged && isNeverBeenReleased && isForgiving)

@@ -52,6 +52,8 @@ internal static partial class Program
             Check(touch.SensorClickedCount[16] == 2 && touch.SensorClickedCount[17] == 2 &&
                 touch.SensorClickedCount[33] == 1 && touch.ButtonClickedCount[7] == 1,
                 "Overlapping fingers preserve separate click counts including both center halves");
+            Check(touch.IsButtonHeld(7) && touch.IsSensorHeld(SensorArea.C) && touch.IsSensorHeld(SensorArea.E8),
+                "Live holds use the same outer ring, logical center, and final sensor mapping");
             Check(!touch.IsSensorCurrentlyOn(34), "Pointer sampling leaves reserved sensor bit off");
             var buttons = new bool[12]; var buttonOn = new bool[12]; var buttonOff = new bool[12];
             var sensors = new bool[35]; var sensorOn = new bool[35]; var sensorOff = new bool[35];
@@ -72,7 +74,16 @@ internal static partial class Program
             Check(touch.SensorClickedCount[16] == 1, "Reused touch ID clicks again after an absent frame");
             Touch.activeTouches = new[] { Contact(101, 1, TouchPhase.Ended) };
             touch.OnPreUpdate();
-            Check(touch.IsSensorCurrentlyOn(16), "Ended contact retains its final position for that frame");
+            Check(touch.IsSensorCurrentlyOn(16) && !touch.IsSensorHeld(SensorArea.C),
+                "Ended contact retains its final position for clicks but releases the live hold");
+            ScreenTouchMapper.PositionReports[3] = 1UL << (12 + 17);
+            Touch.activeTouches = new[] { Contact(101, 1, TouchPhase.Canceled), Contact(102, 3) };
+            touch.OnPreUpdate();
+            Check(touch.IsSensorHeld(SensorArea.C), "A live C2 contact keeps the logical center held");
+            Touch.activeTouches = new[] { Contact(102, 3, TouchPhase.Canceled), Contact(103, 2, TouchPhase.Ended) };
+            touch.OnPreUpdate();
+            Check(!touch.IsSensorHeld(SensorArea.C) && !touch.IsButtonHeld(7) && touch.IsButtonCurrentlyOn(7),
+                "Canceled sensors and ended outer buttons cannot extend a hold");
             Touch.activeTouches = new[] { Contact(101, 1) };
             touch.OnPreUpdate();
             Check(touch.SensorClickedCount[16] == 1, "Ended contact removes its previous ID history");
@@ -129,7 +140,8 @@ internal static partial class Program
         Touch.activeTouches = new[] { Contact(55, 10) };
         touch.OnPreUpdate();
         Check(!touch.IsButtonCurrentlyOn(0) && touch.IsSensorCurrentlyOn(0) &&
-            touch.SensorClickedCount[0] == 1 && touch.ButtonClickedCount[0] == 0,
+            touch.SensorClickedCount[0] == 1 && touch.ButtonClickedCount[0] == 0 &&
+            touch.IsSensorHeld(SensorArea.A1) && !touch.IsButtonHeld(0),
             "Outer-touch sensor mode preserves sensor mapping and counts");
         ScreenTouchMapper.UseOuterTouchAsSensor = false;
         touch.OnPreUpdate();

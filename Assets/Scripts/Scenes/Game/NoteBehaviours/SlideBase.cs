@@ -351,7 +351,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                 return default;
             }
             Array.Clear(_lastTriggerAreas, 0, _lastTriggerAreas.Length);
-            if (UsesDaoJudgement && this is SlideDrop && !ConnectInfo.IsConnSlide)
+            if (UsesArcadeJudgement && this is SlideDrop && !ConnectInfo.IsConnSlide)
             {
                 var skipLength = SlideType.Length == 2 && SlideType[0] == 'L' ? SlideType[1] - '1' : 0;
                 return new()
@@ -466,7 +466,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
             var JUDGE_SEG_1ST_PERFECT_MSEC = JUDGE_SEG_3RD_PERFECT_MSEC * 0.333333f;
             var JUDGE_SEG_2ND_PERFECT_MSEC = JUDGE_SEG_3RD_PERFECT_MSEC * 0.666666f;
 
-            var result = UsesDaoJudgement ? DaoNoteJudgement.JudgeSlide(JudgeDiff, stayTimeMSec) : diffMSec switch
+            var result = UsesArcadeJudgement ? DaoNoteJudgement.JudgeSlide(JudgeDiff, stayTimeMSec) : diffMSec switch
             {
                 _ when diffMSec <= JUDGE_SEG_1ST_PERFECT_MSEC => JudgeGrade.Perfect,
                 _ when diffMSec <= JUDGE_SEG_2ND_PERFECT_MSEC => isFast ? JudgeGrade.FastPerfect2nd : JudgeGrade.LatePerfect2nd,
@@ -476,7 +476,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                 <= SLIDE_JUDGE_SEG_3RD_GREAT_MSEC => isFast ? JudgeGrade.FastGreat3rd : JudgeGrade.LateGreat3rd,
                 _ => isFast ? JudgeGrade.FastGood : JudgeGrade.LateGood
             };
-            if (UsesDaoJudgement && result == JudgeGrade.Miss && IsFinished)
+            if (UsesArcadeJudgement && result == JudgeGrade.Miss && IsFinished)
             {
                 result = JudgeGrade.LateGood;
             }

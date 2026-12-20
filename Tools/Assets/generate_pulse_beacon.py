@@ -25,6 +25,7 @@ FRAMES = (
     ("help.png", -35, "#d5b3ff", 0.7, False),
     ("search.png", -20, "#fff0a2", 0.85, False),
     ("display.png", -65, "#ffba61", 1, False),
+    ("app_icon.png", -90, "#ffba61", 1, False),
 )
 
 

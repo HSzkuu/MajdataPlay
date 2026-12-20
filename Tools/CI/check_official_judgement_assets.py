@@ -15,6 +15,10 @@ def check_source():
     for path in (Path("Assets/Models/xxlb"), Path("Assets/StreamingAssets/Voice")):
         if path.exists() or path.with_suffix(".meta").exists():
             raise SystemExit(f"Reserved assets present: {path}")
+    if any(Path(name).exists() for name in ("Assets/Sprites/icon_0002.png", "Assets/Sprites/icon_0002.png.meta")):
+        raise SystemExit("Reserved mascot launcher icon present")
+    if not Path("Assets/Sprites/PulseBeacon/app_icon.png").is_file():
+        raise SystemExit("Pulse Beacon launcher icon is missing")
     for root in (Path("Assets/Sprites"), Path("ArtMaterials")):
         for path in root.rglob("*"):
             if "xxlb" in path.name.lower():

@@ -16,9 +16,6 @@ namespace MajdataPlay.IO
         /// <summary>The rising edges produced by the most recent sample.</summary>
         private ulong _pressed;
 
-        /// <summary>A contact captured between frames must expire even if no new report arrives.</summary>
-        private ulong _latchedContacts;
-
         /// <summary>Gets the logical held state available to gameplay.</summary>
         internal ulong Held { get; private set; }
 
@@ -29,26 +26,20 @@ namespace MajdataPlay.IO
         internal ulong Current => MergeCenter(_now);
 
         /// <summary>Publishes the previous frame and filters the sampled contacts for the next one.</summary>
-        /// <param name="report">The 34 physical sensor levels in the latest report.</param>
-        /// <param name="presses">Rising edges from reports received since the last sample.</param>
+        /// <param name="report">The bitwise-OR of all 34 physical sensor levels received since the previous frame.</param>
         /// <param name="hasReport">Whether any report arrived since the previous frame.</param>
-        internal void Advance(ulong report, ulong presses, bool hasReport)
+        internal void Advance(ulong report, bool hasReport)
         {
             Held = MergeCenter(_now);
             Pressed = MergeCenter(_pressed);
             _pressed = 0;
             if (!hasReport)
             {
-                // Advance only the released pulses. Other electrodes keep their report history.
-                _last |= _latchedContacts;
-                _now &= ~_latchedContacts;
-                _latchedContacts = 0;
                 return;
             }
 
             // A sampled ON–OFF–ON rebound must stay on for a further sample before it can trigger.
-            var next = (report | presses) & ~(_last & ~_now);
-            _latchedContacts = next & ~report;
+            var next = report & ~(_last & ~_now);
             _pressed = next & ~_now;
             _last = _now;
             _now = next;

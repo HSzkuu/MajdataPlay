@@ -384,16 +384,30 @@ internal static partial class Program
         report[3] = 0;
         device.Feed(report);
         device.OnPreUpdate();
-        Check(device.GameplayTouch.Current == center && device.GameplayTouch.Pressed == 0,
+        Check(device.GameplayTouch.Current == center && device.GameplayTouch.Held == 0 && device.GameplayTouch.Pressed == 0,
             "A press and release between game frames survives until the arcade sample");
         device.OnPreUpdate();
-        Check(device.GameplayTouch.Held == center && device.GameplayTouch.Pressed == center && device.GameplayTouch.Current == 0,
-            "A short contact is delivered for one gameplay frame and releases without another report");
+        Check(device.GameplayTouch.Held == center && device.GameplayTouch.Pressed == center && device.GameplayTouch.Current == center,
+            "An empty frame publishes staged edges while preserving filtered levels");
         device.OnPreUpdate();
-        Check(device.GameplayTouch.Held == 0 && device.GameplayTouch.Pressed == 0,
-            "The next frame cannot reuse the latched touch");
+        Check(device.GameplayTouch.Held == center && device.GameplayTouch.Pressed == 0 && device.GameplayTouch.Current == center,
+            "Subsequent empty frames keep filtered levels without re-emitting edges");
+        device.Feed(report);
+        device.OnPreUpdate();
+        Check(device.GameplayTouch.Held == center && device.GameplayTouch.Pressed == 0 && device.GameplayTouch.Current == 0,
+            "A release report updates the filtered level without clearing the staged previous frame");
+        device.OnPreUpdate();
+        Check(device.GameplayTouch.Held == 0 && device.GameplayTouch.Pressed == 0 && device.GameplayTouch.Current == 0,
+            "The released state reaches gameplay on the next frame");
         device.DisconnectForTest();
         device.OnPreUpdate();
+
+        VerifyDaoTouchSequence(new byte[][] { new byte[] { 1 }, new byte[] { 1, 0 }, new byte[] { 0 }, new byte[] { 1 }, new byte[] { 1 } },
+            new bool[] { true, true, false, false, true },
+            "Multi-report batch [1] -> [1,0] -> [0] -> [1] -> [1] preserves ON accumulation and rebound suppression");
+        VerifyDaoTouchSequence(new byte[][] { new byte[] { 1, 0 }, Array.Empty<byte>(), new byte[] { 0 }, new byte[] { 1 }, new byte[] { 1 } },
+            new bool[] { true, true, false, false, true },
+            "Empty-frame sequence [1,0] -> none -> [0] -> [1] -> [1] keeps history until the next report");
 
         report[3] = 1;
         report[5] = 128;
@@ -463,6 +477,36 @@ internal static partial class Program
             DaoNoteJudgement.CanSkipSlideArea(3, 2, false, 0, isFan: true) &&
             !DaoNoteJudgement.CanSkipSlideArea(3, 1, true, 0, isFan: true),
             "Short connected paths protect the final area while fan lanes permit adjacent lookahead");
+    }
+
+    /// <summary>Replays per-frame HID report batches on A1 and checks the filtered current level each frame.</summary>
+    /// <param name="batches">The report bit values delivered in each sampling interval; an empty array represents no report.</param>
+    /// <param name="expectedCurrent">The expected filtered level after each frame's sampling.</param>
+    /// <param name="message">The assertion context shown on mismatch.</param>
+    private static void VerifyDaoTouchSequence(byte[][] batches, bool[] expectedCurrent, string message)
+    {
+        var device = new DaoCompositeDevice(false);
+        var report = new byte[8];
+        for (var i = 0; i < batches.Length; i++)
+        {
+            foreach (var level in batches[i])
+            {
+                report[1] = level;
+                device.Feed(report);
+            }
+            device.OnPreUpdate();
+            var actual = (device.GameplayTouch.Current & 1UL) != 0;
+            Check(actual == expectedCurrent[i], $"{message} (frame {i + 1}: expected {expectedCurrent[i]}, got {actual})");
+        }
+        device.DisconnectForTest();
+        device.OnPreUpdate();
+        Check(device.GameplayTouch.Current == 0 && device.GameplayTouch.Held == 0 && device.GameplayTouch.Pressed == 0,
+            $"{message} (disconnect clears state)");
+        report[1] = 1;
+        device.Feed(report);
+        device.OnPreUpdate();
+        Check((device.GameplayTouch.Current & 1UL) != 0 && device.GameplayTouch.Pressed == 0,
+            $"{message} (reconnect accepts a fresh press without stale history)");
     }
 
     static void VerifySharedDaoPolling()

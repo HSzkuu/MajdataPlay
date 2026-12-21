@@ -19,13 +19,10 @@ namespace MajdataPlay.IO
         readonly bool _readInputs;
         readonly bool _writeLeds;
 
-        /// <summary>The latest physical touch report, guarded by <see cref="_reportLock"/>.</summary>
+        /// <summary>Bitwise-OR of all 34-bit touch reports received since the previous frame, guarded by <see cref="_reportLock"/>.</summary>
         private ulong _touchReport;
 
-        /// <summary>Touch presses captured even if a subsequent report releases them before sampling.</summary>
-        private ulong _touchPresses;
-
-        /// <summary>Whether the touch report has changed generation since the last frame.</summary>
+        /// <summary>Whether any touch report arrived since the previous frame.</summary>
         private bool _hasTouchReport;
 
         /// <summary>Whether the main thread must discard the previous connection's touch history.</summary>
@@ -168,8 +165,7 @@ namespace MajdataPlay.IO
                 _reportTouch[17] = (data[2] & 2) != 0;
                 var touch = data[0] | ((ulong)data[1] << 8) | (((ulong)data[2] & 3) << 16) |
                     ((ulong)data[3] << 18) | ((ulong)data[4] << 26);
-                _touchPresses |= touch & ~_touchReport;
-                _touchReport = touch;
+                _touchReport |= touch;
                 _hasTouchReport = true;
                 var ticks = InputClock.Now;
                 _buttons.Publish(states, ticks);
@@ -190,7 +186,6 @@ namespace MajdataPlay.IO
                 _buttons.Clear();
                 _touch.Clear();
                 _touchReport = 0;
-                _touchPresses = 0;
                 _hasTouchReport = false;
                 _resetTouchHistory = true;
             }
@@ -207,8 +202,8 @@ namespace MajdataPlay.IO
                     _gameplayTouch = default;
                     _resetTouchHistory = false;
                 }
-                _gameplayTouch.Advance(_touchReport, _touchPresses, _hasTouchReport);
-                _touchPresses = 0;
+                _gameplayTouch.Advance(_touchReport, _hasTouchReport);
+                _touchReport = 0;
                 _hasTouchReport = false;
             }
         }

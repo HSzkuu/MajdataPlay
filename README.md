@@ -30,7 +30,7 @@ Simai is a maimai chart description language developed by [Celeca](https://twitt
 
 ## Installation
 
-The Official Judgement builds use the original Pulse Beacon artwork and synthesized cues. Extract the Windows x64 ZIP and run `dist/MajdataPlay-Official-Judgement.exe`, or install the Android ARM64 APK. On Android, select Modern judgment to play with the arcade timing rules using the touchscreen. The [release page](https://github.com/HSzkuu/MajdataPlay/releases/latest) includes the builds and their source revision.
+The Official Judgement builds use the original Pulse Beacon artwork and synthesized cues. Extract the Windows x64 ZIP and run `MajdataPlay-Official-Judgement.exe`, or install the Android ARM64 APK. On Android, select Modern judgment to play with the arcade timing rules using the touchscreen. The [release page](https://github.com/HSzkuu/MajdataPlay/releases/latest) includes the builds and their source revision.
 
 See the [installation guide](https://docs.majdata.net/en/majdataplay/install) for stable and nightly builds, supported platforms and setup instructions.
 

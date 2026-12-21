@@ -445,6 +445,10 @@ internal static partial class Program
             DaoNoteJudgement.JudgeHold(JudgeGrade.Miss, 1, 0, true) == JudgeGrade.LateGood &&
             DaoNoteJudgement.JudgeHold(JudgeGrade.Miss, 1, 0, false) == JudgeGrade.Miss,
             "Hold release buckets use the cabinet rounding and downgrade rules");
+        Check(DaoNoteJudgement.JudgeHold(JudgeGrade.FastGreat3rd, 1, 0.50f, true) == JudgeGrade.FastGreat &&
+            DaoNoteJudgement.JudgeHold(JudgeGrade.FastGood, 1, 0.50f, true) == JudgeGrade.FastGood &&
+            DaoNoteJudgement.JudgeHold(JudgeGrade.FastGreat3rd, 1, 0.671f, true) == JudgeGrade.FastGood,
+            "Fast Great 3 remains Great in the middle release bucket only");
         Check(DaoNoteJudgement.JudgeSlide(-260, 0) == JudgeGrade.FastGreat &&
             DaoNoteJudgement.JudgeSlide(260, 0) == JudgeGrade.Perfect &&
             DaoNoteJudgement.JudgeSlide(651, 4000) == JudgeGrade.Miss,
@@ -454,6 +458,11 @@ internal static partial class Program
             DaoNoteJudgement.CanSkipSlideArea(4, 2, false, 0) &&
             !DaoNoteJudgement.CanSkipSlideArea(6, 3, false, 4),
             "Short slide endpoints and V slide checkpoints restrict lookahead");
+        Check(!DaoNoteJudgement.CanSkipSlideArea(3, 2, false, 0) &&
+            DaoNoteJudgement.CanSkipSlideArea(3, 2, true, 0) &&
+            DaoNoteJudgement.CanSkipSlideArea(3, 2, false, 0, isFan: true) &&
+            !DaoNoteJudgement.CanSkipSlideArea(3, 1, true, 0, isFan: true),
+            "Short connected paths protect the final area while fan lanes permit adjacent lookahead");
     }
 
     static void VerifySharedDaoPolling()

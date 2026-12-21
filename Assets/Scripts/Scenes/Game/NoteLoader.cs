@@ -1282,11 +1282,15 @@ namespace MajdataPlay.Scenes.Game
             }
             // 连接星星的每段共用相邻的判定区，所以除最后一段外每段少算一个
             long judgeQueueLen = 0;
+            var headType = subSlides[0].SlideType;
+            var headTurnLength = headType.Length == 2 && headType[0] == 'L' ? headType[1] - '1' : 0;
             for (var i = 0; i < subSlides.Count; i++)
             {
                 var subSlide = subSlides[i];
                 using var table = SlideTables.FindTableByName(subSlide.SlideType);
                 totalSlideLen += subSlide.SlideLength;
+                subSlide.ConnectInfo.JudgeQueueStartIndex = judgeQueueLen;
+                subSlide.ConnectInfo.HeadTurnLength = headTurnLength;
                 judgeQueueLen += i == subSlides.Count - 1 ? table!.JudgeQueue.Length : table!.JudgeQueue.Length - 1;
             }
             foreach (var subSlide in subSlides)

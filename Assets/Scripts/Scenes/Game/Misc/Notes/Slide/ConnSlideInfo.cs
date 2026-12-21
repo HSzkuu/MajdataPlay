@@ -18,6 +18,12 @@ namespace MajdataPlay.Scenes.Game.Notes.Slide
         /// Indicates the length of the judgment queue of Slide Group
         /// </summary>
         public long TotalJudgeQueueLen { get; set; }
+
+        /// <summary>The first area of this segment in the shared judgment path.</summary>
+        public long JudgeQueueStartIndex { get; set; }
+
+        /// <summary>The normalized V turn length of the first segment, or zero for other shapes.</summary>
+        public int HeadTurnLength { get; set; }
         /// <summary>
         /// Indicates whether the Slide is at the head of the Group
         /// </summary>

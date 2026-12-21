@@ -14,9 +14,18 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
         /// <param name="remaining">The number of areas that remain.</param>
         /// <param name="entered">Whether the current area was entered but its sensor remains held.</param>
         /// <param name="skipLength">The V slide's normalized turn length, or zero for other shapes.</param>
+        /// <param name="isFan">Whether this queue is one lane of a fan slide.</param>
         /// <returns>Whether the next area may be considered.</returns>
-        internal static bool CanSkipSlideArea(int areaCount, int remaining, bool entered, int skipLength)
+        internal static bool CanSkipSlideArea(long areaCount, long remaining, bool entered, int skipLength, bool isFan = false)
         {
+            if (remaining < 2)
+            {
+                return false;
+            }
+            if (isFan)
+            {
+                return true;
+            }
             var index = areaCount - remaining;
             return skipLength switch
             {
@@ -108,7 +117,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
             {
                 return head switch
                 {
-                    >= JudgeGrade.FastGreat3rd => JudgeGrade.FastGood,
+                    >= JudgeGrade.FastGood => JudgeGrade.FastGood,
                     > JudgeGrade.Perfect => JudgeGrade.FastGreat,
                     > JudgeGrade.LateGood => JudgeGrade.LateGreat,
                     _ => JudgeGrade.LateGood

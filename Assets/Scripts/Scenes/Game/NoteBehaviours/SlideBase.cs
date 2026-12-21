@@ -263,70 +263,92 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
             }
         }
 
-        /// <summary>The physical sensor selected when a cabinet slide entered its current judgment area.</summary>
-        private SensorArea? _daoSlideSensor;
+        /// <summary>Retains the selected sensor independently for each active slide lane.</summary>
+        private readonly SensorArea?[] _daoSlideSensors = new SensorArea?[3];
 
-        /// <summary>Advances a standalone cabinet slide using the same sensor for entry and exit.</summary>
-        /// <param name="queue">The remaining judgment areas, updated as areas finish or are skipped.</param>
-        /// <param name="areaCount">The original number of judgment areas.</param>
-        /// <param name="skipLength">The normalized turn length of a V slide, or zero for other shapes.</param>
+        /// <summary>Advances a slide lane using the selected sensor for entry and release.</summary>
+        /// <param name="lane">The queue index of the lane.</param>
         /// <returns>Whether a judgment area was active or completed.</returns>
-        private bool CheckDaoSlide(ref Memory<SlideArea> queue, int areaCount, int skipLength)
+        private bool CheckDaoSlide(int lane)
         {
+            ref var queue = ref JudgeQueues[lane];
+            ref var selected = ref _daoSlideSensors[lane];
+            var laneAreaCount = GetInitialJudgeQueue(lane).Length;
+            var flags = ConnectInfo;
+            var groupAreaCount = flags.IsConnSlide ? flags.TotalJudgeQueueLen : laneAreaCount;
+            var groupOffset = flags.IsConnSlide ? flags.JudgeQueueStartIndex : 0;
+            var turnLength = flags.IsConnSlide ? flags.HeadTurnLength :
+                SlideType.Length == 2 && SlideType[0] == 'L' ? SlideType[1] - '1' : 0;
+            var isFan = this is WifiDrop;
+            var hasEndpoint = !flags.IsConnSlide || flags.IsGroupPartEnd;
             var triggered = false;
             while (!queue.IsEmpty)
             {
                 ref var area = ref queue.Span[0];
-                if (_daoSlideSensor is { } sensor)
+                if (selected is { } sensor)
                 {
                     if (NoteManager.CheckSensorStatusInThisFrame(sensor, SwitchStatus.Off))
                     {
                         area.Check(sensor, SwitchStatus.Off);
                         queue = queue[1..];
-                        _daoSlideSensor = null;
-                        _lastTriggerAreas[0] = area;
+                        selected = null;
+                        _lastTriggerAreas[lane] = area;
                         triggered = true;
                         continue;
                     }
                 }
-                else if (TryEnterDaoSlideArea(ref area))
+                else if (TryEnterDaoSlideArea(lane, queue.Length, ref area, ref selected))
                 {
-                    _lastTriggerAreas[0] = area;
+                    _lastTriggerAreas[lane] = area;
                     triggered = true;
-                    if (queue.Length == 1)
+                    if (hasEndpoint && queue.Length == 1)
                     {
                         queue = Memory<SlideArea>.Empty;
-                        break;
                     }
+                    continue;
                 }
 
-                if (queue.Length < 2 || !DaoNoteJudgement.CanSkipSlideArea(areaCount, queue.Length,
-                    _daoSlideSensor.HasValue, skipLength))
+                var groupRemaining = groupAreaCount - groupOffset - (laneAreaCount - queue.Length);
+                if (queue.Length < 2 || !DaoNoteJudgement.CanSkipSlideArea(groupAreaCount, groupRemaining,
+                    selected.HasValue, turnLength, isFan))
                 {
                     break;
                 }
                 ref var next = ref queue.Span[1];
-                if (!TryEnterDaoSlideArea(ref next))
+                if (!TryEnterDaoSlideArea(lane, queue.Length - 1, ref next, ref selected))
                 {
                     break;
                 }
-                _lastTriggerAreas[0] = next;
+                _lastTriggerAreas[lane] = next;
                 triggered = true;
-                queue = queue.Length == 2 ? Memory<SlideArea>.Empty : queue[1..];
+                queue = hasEndpoint && queue.Length == 2 ? Memory<SlideArea>.Empty : queue[1..];
             }
             return triggered;
         }
 
-        /// <summary>Selects the first pressed sensor in a cabinet slide area.</summary>
-        /// <param name="area">The area accepting the selected sensor.</param>
-        /// <returns>Whether a sensor was pressed.</returns>
-        private bool TryEnterDaoSlideArea(ref SlideArea area)
+        /// <summary>Finds an active input for this area, including the paired center endpoints of a fan slide.</summary>
+        private bool TryEnterDaoSlideArea(int lane, int remaining, ref SlideArea area, ref SensorArea? selected)
         {
+            if (this is WifiDrop && lane == 1 && remaining <= 2)
+            {
+                var initial = GetInitialJudgeQueue(lane).Span;
+                var primary = area.IncludedAreas[0];
+                var paired = initial[remaining == 1 ? ^2 : ^1].IncludedAreas[0];
+                if (!NoteManager.CheckSensorStatusInThisFrame(primary, SwitchStatus.On) &&
+                    !NoteManager.CheckSensorStatusInThisFrame(paired, SwitchStatus.On))
+                {
+                    return false;
+                }
+                selected = primary;
+                area.Check(primary, SwitchStatus.On);
+                return true;
+            }
+
             foreach (var sensor in area.IncludedAreas)
             {
                 if (NoteManager.CheckSensorStatusInThisFrame(sensor, SwitchStatus.On))
                 {
-                    _daoSlideSensor = sensor;
+                    selected = sensor;
                     area.Check(sensor, SwitchStatus.On);
                     return true;
                 }
@@ -351,12 +373,19 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                 return default;
             }
             Array.Clear(_lastTriggerAreas, 0, _lastTriggerAreas.Length);
-            if (UsesArcadeJudgement && this is SlideDrop && !ConnectInfo.IsConnSlide)
+            if (UsesArcadeJudgement && !IsClassic)
             {
-                var skipLength = SlideType.Length == 2 && SlideType[0] == 'L' ? SlideType[1] - '1' : 0;
+                var anyLaneTriggered = false;
+                for (var lane = 0; lane < JudgeQueues.Length; lane++)
+                {
+                    if (!JudgeQueues[lane].IsEmpty)
+                    {
+                        anyLaneTriggered |= CheckDaoSlide(lane);
+                    }
+                }
                 return new()
                 {
-                    IsAnyAreaTriggered = CheckDaoSlide(ref JudgeQueues[0], GetInitialJudgeQueue(0).Length, skipLength),
+                    IsAnyAreaTriggered = anyLaneTriggered,
                     LastTriggerAreas = _lastTriggerAreas
                 };
             }

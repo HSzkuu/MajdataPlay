@@ -90,6 +90,8 @@ namespace MajdataPlay.Recording.Android
             {
                 throw new NotSupportedException("The Vulkan rendering callback is unavailable.");
             }
+            // Verify the diagnostic ABI before creating a file or acquiring a native session.
+            SurfaceEncoder.FlushDiagnostics();
             MajCameraCaptureBridge.AddTextureCaptureAction(camera, Capture);
             _registered = true;
             // Wait for MRP to resolve at least one frame. Unsupported render scale or a
@@ -103,8 +105,15 @@ namespace MajdataPlay.Recording.Android
             CheckProbe(wait, token);
             var encoder = new SurfaceEncoder(path);
             _encoder = encoder;
-            await Task.Run(() => encoder.Open(component, options), token);
-            _session = encoder.Session;
+            try
+            {
+                await Task.Run(() => encoder.Open(component, options), token);
+                _session = encoder.Session;
+            }
+            finally
+            {
+                SurfaceEncoder.FlushDiagnostics();
+            }
             wait.Restart();
             while (SurfaceEncoder.MajSurfaceState(_session) == 0)
             {
@@ -112,11 +121,42 @@ namespace MajdataPlay.Recording.Android
                 await Task.Yield();
             }
             CheckProbe(wait, token);
-            if (!Healthy)
+            var state = SurfaceEncoder.MajSurfaceState(_session);
+            if (state != 1)
             {
-                throw new NotSupportedException("The render thread rejected the Vulkan capture source.");
+                throw new NotSupportedException($"Vulkan source probe failed (native state {state}).");
             }
-            MajDebug.LogInfo(nameof(AndroidSurfaceCapture), $"Ready {component} {_width}x{_height}@{options.FrameRate}, smoothed timestamps");
+            SurfaceEncoder.FlushDiagnostics();
+        }
+
+        /// <summary>Waits for real camera images to reach the muxer without opening a second encoder.</summary>
+        /// <param name="component">Verified hardware component used by the provisional recording.</param>
+        /// <param name="frameRate">Requested sampling rate in frames per second.</param>
+        /// <param name="token">Cancels the wait on stop, camera destruction or disposal.</param>
+        /// <returns>Completion when real output has survived the startup window.</returns>
+        /// <exception cref="OperationCanceledException">Capture was canceled or disabled.</exception>
+        /// <exception cref="NotSupportedException">The source, GPU or encoder failed the probe.</exception>
+        /// <exception cref="System.IO.IOException">The intermediate file could not be written.</exception>
+        internal async Task ConfirmOutputAsync(string component, int frameRate, CancellationToken token)
+        {
+            while (true)
+            {
+                CheckCamera(token);
+                var packets = SurfaceEncoder.MajSurfaceWritten(_session);
+                var seconds = _clock.Elapsed.TotalSeconds;
+                if (AndroidCapturePolicy.ConfirmSurfaceOutput(frameRate, seconds, packets))
+                {
+                    if (!Healthy)
+                    {
+                        throw new NotSupportedException("Vulkan source stopped during output verification.");
+                    }
+                    SurfaceEncoder.FlushDiagnostics();
+                    MajDebug.LogInfo(nameof(AndroidSurfaceCapture), $"Ready {component} {_width}x{_height}@{frameRate},"
+                        + $" smoothed timestamps, verified {packets} packets in {seconds * 1000:F1} ms");
+                    return;
+                }
+                await Task.Yield();
+            }
         }
 
         /// <summary>Starts sampling on the main thread immediately before the audio recorder starts.</summary>
@@ -133,14 +173,27 @@ namespace MajdataPlay.Recording.Android
         /// <exception cref="NotSupportedException">The source is unsupported or failed to produce a frame.</exception>
         private void CheckProbe(Stopwatch wait, CancellationToken token)
         {
+            CheckCamera(token);
+            if (wait.Elapsed.TotalSeconds > ProbeTimeoutSeconds)
+            {
+                throw new NotSupportedException("No compatible resolved color from MRP.");
+            }
+        }
+
+        /// <summary>Validates the camera lifetime and any failure reported by a render callback.</summary>
+        /// <param name="token">The active startup lifetime.</param>
+        /// <exception cref="OperationCanceledException">The owner canceled the recording.</exception>
+        /// <exception cref="NotSupportedException">The capture texture changed or is invalid.</exception>
+        private void CheckCamera(CancellationToken token)
+        {
             token.ThrowIfCancellationRequested();
             if (this == null || _camera == null || !_registered)
             {
                 throw new OperationCanceledException("The recording camera was disabled.");
             }
-            if (_failure != null || wait.Elapsed.TotalSeconds > ProbeTimeoutSeconds)
+            if (_failure != null)
             {
-                throw new NotSupportedException(_failure ?? "No compatible resolved color from MRP.");
+                throw new NotSupportedException(_failure);
             }
         }
 
@@ -230,10 +283,11 @@ namespace MajdataPlay.Recording.Android
         }
 
         /// <summary>Stops capture once, including after failed preparation.</summary>
+        /// <param name="discard">True for a rejected provisional take that will never be published.</param>
         /// <returns>Completion of queue release and encoder drain.</returns>
-        internal Task StopAsync()
+        internal Task StopAsync(bool discard)
         {
-            return _stop ??= StopCoreAsync();
+            return _stop ??= StopCoreAsync(discard);
         }
 
         /// <summary>Flushes a session on Unity's graphics queue, retrying once if a render event gets lost.</summary>
@@ -244,7 +298,7 @@ namespace MajdataPlay.Recording.Android
             for (var attempt = 0; attempt < 2; attempt++)
             {
                 var state = SurfaceEncoder.MajSurfaceState(handle);
-                if (state == 2 || state == -2)
+                if (state == 2 || state == AndroidCapturePolicy.SurfaceNoSession)
                 {
                     return;
                 }
@@ -258,7 +312,7 @@ namespace MajdataPlay.Recording.Android
                 {
                     await Task.Yield();
                     state = SurfaceEncoder.MajSurfaceState(handle);
-                    if (state == 2 || state == -2)
+                    if (state == 2 || state == AndroidCapturePolicy.SurfaceNoSession)
                     {
                         return;
                     }
@@ -268,9 +322,10 @@ namespace MajdataPlay.Recording.Android
         }
 
         /// <summary>Releases queued graphics work, then drains the packet worker before closing the stream.</summary>
+        /// <param name="discard">Whether the startup caller already owns the probe failure.</param>
         /// <returns>Completion of the shutdown including file closure.</returns>
         /// <exception cref="InvalidOperationException">Capture was interrupted or the native stream failed.</exception>
-        private async Task StopCoreAsync()
+        private async Task StopCoreAsync(bool discard)
         {
             Unregister();
             try
@@ -292,7 +347,11 @@ namespace MajdataPlay.Recording.Android
                 finally
                 {
                     // Even if Unity refuses the event, stop all output callbacks before releasing the stream.
-                    count = await Task.Run(() => encoder.Close(unused));
+                    count = await Task.Run(() => encoder.Close(unused, discard));
+                }
+                if (discard)
+                {
+                    return;
                 }
                 if (!unused)
                 {
@@ -306,6 +365,10 @@ namespace MajdataPlay.Recording.Android
             }
             finally
             {
+                if (_encoder != null)
+                {
+                    SurfaceEncoder.FlushDiagnostics();
+                }
                 if (this != null)
                 {
                     Destroy(this);

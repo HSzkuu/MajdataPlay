@@ -148,8 +148,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                 _buttonPos = null;
             }
             PlayerReleaseTimeSec = 0;
-            DaoHoldReleasedFrames = 0;
-            DaoHoldActivated = false;
+            ResetArcadeHoldState();
             JudgableRange = new(HeadJudgeTiming - (TOUCH_JUDGE_SEG_1ST_PERFECT_MSEC / 1000f),
                 HeadJudgeTiming + (TOUCH_JUDGE_GOOD_AREA_MSEC / 1000f),
                 ContainsType.Closed);
@@ -201,8 +200,9 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
             BodyGroupInfo?.Exit();
             if (!IsMine)
             {
-                if (_lastHoldState == HOLD_STATE_RELEASED ||
-                    (_lastHoldState == HOLD_STATE_NONE && JudgeResult == JudgeGrade.Miss))
+                if (!UsesArcadeJudgement &&
+                    (_lastHoldState == HOLD_STATE_RELEASED ||
+                    (_lastHoldState == HOLD_STATE_NONE && JudgeResult == JudgeGrade.Miss)))
                 {
                     PlayerReleaseTimeSec += MajTimeline.DeltaTime;
                 }
@@ -569,13 +569,58 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                 AudioEffMana.PlayTouchHoldSound();
             }
 
-            if (!_bodyCheckRange.InRange(ThisFrameSec) || !NoteController.IsStart)
+            var remainingForFeedback = UsesArcadeJudgement ? GetRemainingTimeWithoutOffset() : GetRemainingTime();
+            var inBodyWindow = _bodyCheckRange.InRange(ThisFrameSec);
+            if (!NoteController.IsStart)
             {
-                if (_lastHeadState == HOLD_HEAD_STATE_JUDGED_AND_NOT_FEEDBACK && GetRemainingTime() < Length)
+                if (_lastHeadState == HOLD_HEAD_STATE_JUDGED_AND_NOT_FEEDBACK && remainingForFeedback < Length)
                 {
                     EffectManager.PlayHoldEffect(SensorPos, JudgeResult);
                     _lastHeadState = HOLD_HEAD_STATE_JUDGED;
                 }
+                return;
+            }
+            if (!inBodyWindow && _lastHeadState == HOLD_HEAD_STATE_JUDGED_AND_NOT_FEEDBACK && remainingForFeedback < Length)
+            {
+                EffectManager.PlayHoldEffect(SensorPos, JudgeResult);
+                _lastHeadState = HOLD_HEAD_STATE_JUDGED;
+            }
+            if (UsesArcadeJudgement)
+            {
+                if (!IsJudged && !inBodyWindow)
+                {
+                    return;
+                }
+                var isArcadePressed = NoteManager.IsHoldSensorPressed(SensorPos, useGameplayFrame: true);
+                if (BodyGroupInfo is not null)
+                {
+                    if (IsJudged && isArcadePressed)
+                    {
+                        BodyGroupInfo.RegisterTrigger(InstanceID);
+                    }
+                    else
+                    {
+                        BodyGroupInfo.UnregisterTrigger(InstanceID);
+                    }
+                    isArcadePressed |= BodyGroupInfo.Percent > 0.5f;
+                }
+                if (AdvanceArcadeHoldBody(isArcadePressed, inBodyWindow))
+                {
+                    if (inBodyWindow)
+                    {
+                        PlayHoldEffect();
+                        _lastHoldState = HOLD_STATE_PRESSED;
+                    }
+                }
+                else if (inBodyWindow || _lastHoldState == HOLD_STATE_PRESSED)
+                {
+                    StopHoldEffect();
+                    _lastHoldState = HOLD_STATE_RELEASED;
+                }
+                return;
+            }
+            if (!inBodyWindow)
+            {
                 return;
             }
             var on = NoteManager.IsHoldSensorPressed(SensorPos, useGameplayFrame: true);
@@ -597,16 +642,12 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
             {
                 PlayHoldEffect();
                 _waitReleaseTimeSec = 0;
-                DaoHoldReleasedFrames = 0;
-                DaoHoldActivated = true;
                 _lastHoldState = HOLD_STATE_PRESSED;
             }
             else
             {
                 var isNeverBeenReleased = _lastHoldState != HOLD_STATE_RELEASED;
-                var isForgiving = UsesArcadeJudgement
-                    ? _lastHoldState == HOLD_STATE_PRESSED && IsArcadeReleaseForgiven(_waitReleaseTimeSec)
-                    : _waitReleaseTimeSec <= DELUXE_HOLD_RELEASE_IGNORE_TIME_SEC;
+                var isForgiving = _waitReleaseTimeSec <= DELUXE_HOLD_RELEASE_IGNORE_TIME_SEC;
                 var isHeadJudged = _lastHeadState != HOLD_HEAD_STATE_NOT_JUDGED;
                 if (isHeadJudged && isNeverBeenReleased && isForgiving)
                 {
@@ -630,7 +671,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                 return;
             }
 
-            var remainingTime = GetRemainingTime();
+            var remainingTime = UsesArcadeJudgement ? GetRemainingTimeWithoutOffset() : GetRemainingTime();
 
             if (remainingTime == 0)
             {

@@ -27,6 +27,7 @@ internal static partial class Program
         VerifyHidFunctionButtonOverlay();
         VerifySharedDaoCapabilities();
         VerifyDaoJudgement();
+        VerifyDaoHoldBodyTracking();
         VerifySharedDaoPolling();
         VerifySerialTouchFraming();
         VerifyPipeFraming();
@@ -507,6 +508,218 @@ internal static partial class Program
         device.OnPreUpdate();
         Check((device.GameplayTouch.Current & 1UL) != 0 && device.GameplayTouch.Pressed == 0,
             $"{message} (reconnect accepts a fresh press without stale history)");
+    }
+
+    /// <summary>Verifies cabinet hold and touch-hold body release accumulation, grace windows, pre-press, tail grace and jitter.</summary>
+    private static void VerifyDaoHoldBodyTracking()
+    {
+        const float frameSec = 1f / 60f;
+        static void AssertNear(float actual, float expected, string message) =>
+            Check(MathF.Abs(actual - expected) < 1e-4f, $"{message} (expected {expected:F6}, got {actual:F6})");
+
+        // 1. Effective body 1,000 ms, Critical head, activated, released exactly 330 ms ending released (no extra end frame).
+        {
+            var holding = false;
+            var activated = true;
+            var releasedFrames = 0;
+            var graceElapsed = 0f;
+            var pending = 0f;
+            var total = 0f;
+            DaoNoteJudgement.AdvanceHoldBody(true, true, false, frameSec, false,
+                ref holding, ref activated, ref releasedFrames, ref graceElapsed, ref pending, ref total);
+            // 33 frames of 10 ms released inside effective body, then 12 frames of 16.667 ms released in tail ignore.
+            for (var i = 0; i < 33; i++)
+            {
+                DaoNoteJudgement.AdvanceHoldBody(true, false, true, 0.01f, false,
+                    ref holding, ref activated, ref releasedFrames, ref graceElapsed, ref pending, ref total);
+            }
+            for (var i = 0; i < 12; i++)
+            {
+                DaoNoteJudgement.AdvanceHoldBody(true, false, false, frameSec, false,
+                    ref holding, ref activated, ref releasedFrames, ref graceElapsed, ref pending, ref total);
+            }
+            AssertNear(total, 0.33f, "Released hold ending in tail ignore does not accumulate outside effective body");
+            Check(!holding, "Hold ends in released state");
+            Check(DaoNoteJudgement.JudgeHold(JudgeGrade.Perfect, 1f, total, activated) == JudgeGrade.LatePerfect2nd,
+                "1000 ms body with exactly 330 ms release grades as LatePerfect2nd");
+            Check(DaoNoteJudgement.JudgeHold(JudgeGrade.Perfect, 1f, total + frameSec, activated) == JudgeGrade.LateGreat,
+                "An extra 16.667 ms frame would wrongly downgrade 330 ms release to LateGreat");
+        }
+
+        // 2. Both sides of 0%, 33%, 67%, 95% release boundaries.
+        Check(DaoNoteJudgement.JudgeHold(JudgeGrade.Perfect, 1f, 0f, true) == JudgeGrade.Perfect &&
+            DaoNoteJudgement.JudgeHold(JudgeGrade.Perfect, 1f, 0.0001f, true) == JudgeGrade.LatePerfect2nd &&
+            DaoNoteJudgement.JudgeHold(JudgeGrade.Perfect, 1f, 0.330f, true) == JudgeGrade.LatePerfect2nd &&
+            DaoNoteJudgement.JudgeHold(JudgeGrade.Perfect, 1f, 0.331f, true) == JudgeGrade.LateGreat &&
+            DaoNoteJudgement.JudgeHold(JudgeGrade.Perfect, 1f, 0.670f, true) == JudgeGrade.LateGreat &&
+            DaoNoteJudgement.JudgeHold(JudgeGrade.Perfect, 1f, 0.671f, true) == JudgeGrade.LateGood &&
+            DaoNoteJudgement.JudgeHold(JudgeGrade.Miss, 1f, 0.950f, true) == JudgeGrade.LateGood &&
+            DaoNoteJudgement.JudgeHold(JudgeGrade.Miss, 1f, 0.951f, true) == JudgeGrade.Miss,
+            "Hold release boundaries match on both sides of 0%, 33%, 67%, and 95%");
+
+        // 3. Two-frame recovery vs third-frame backfill (standalone frame grace).
+        {
+            var holding = true;
+            var activated = true;
+            var releasedFrames = 0;
+            var graceElapsed = 0f;
+            var pending = 0f;
+            var total = 0f;
+            Check(DaoNoteJudgement.AdvanceHoldBody(true, false, true, frameSec, false,
+                ref holding, ref activated, ref releasedFrames, ref graceElapsed, ref pending, ref total),
+                "Release frame 1 stays forgiven");
+            Check(DaoNoteJudgement.AdvanceHoldBody(true, false, true, frameSec, false,
+                ref holding, ref activated, ref releasedFrames, ref graceElapsed, ref pending, ref total),
+                "Release frame 2 stays forgiven");
+            Check(DaoNoteJudgement.AdvanceHoldBody(true, true, true, frameSec, false,
+                ref holding, ref activated, ref releasedFrames, ref graceElapsed, ref pending, ref total),
+                "Re-pressing on frame 3 recovers without penalty");
+            AssertNear(total, 0f, "Two-frame release recovery adds zero release time");
+            AssertNear(pending, 0f, "Recovery clears pending release buffer");
+
+            DaoNoteJudgement.AdvanceHoldBody(true, false, true, frameSec, false,
+                ref holding, ref activated, ref releasedFrames, ref graceElapsed, ref pending, ref total);
+            DaoNoteJudgement.AdvanceHoldBody(true, false, true, frameSec, false,
+                ref holding, ref activated, ref releasedFrames, ref graceElapsed, ref pending, ref total);
+            Check(!DaoNoteJudgement.AdvanceHoldBody(true, false, true, frameSec, false,
+                ref holding, ref activated, ref releasedFrames, ref graceElapsed, ref pending, ref total),
+                "Third consecutive released frame ends grace");
+            AssertNear(total, 3 * frameSec, "Third released frame backfills frames 1-2 plus frame 3");
+        }
+
+        // 4. Head timeout and pre-press before head judgment (including short effective body).
+        {
+            var holding = false;
+            var activated = false;
+            var releasedFrames = 0;
+            var graceElapsed = 0f;
+            var pending = 0f;
+            var total = 0f;
+            // Pre-pressed while head not judged yet (e.g. 100..140 ms body before 150 ms head timeout).
+            for (var i = 0; i < 4; i++)
+            {
+                Check(!DaoNoteJudgement.AdvanceHoldBody(false, true, true, 0.01f, false,
+                    ref holding, ref activated, ref releasedFrames, ref graceElapsed, ref pending, ref total),
+                    "Pre-press before head judgment is not recognized as holding");
+            }
+            Check(!activated, "Pre-press before head judgment cannot activate the hold");
+            AssertNear(total, 0.04f, "Effective body accumulates release time while head is unjudged");
+            // After head times out as Miss, holding in tail ignore activates but 100% of 40 ms body was missed.
+            Check(DaoNoteJudgement.AdvanceHoldBody(true, true, false, 0.01f, false,
+                ref holding, ref activated, ref releasedFrames, ref graceElapsed, ref pending, ref total),
+                "Holding after head timeout is recognized");
+            Check(DaoNoteJudgement.JudgeHold(JudgeGrade.Miss, 0.04f, total, activated) == JudgeGrade.Miss,
+                "100% released effective body with Miss head remains Miss even if held during tail ignore");
+        }
+
+        // 5. Head timeout with recovery during a longer body vs never pressed.
+        {
+            var holding = false;
+            var activated = false;
+            var releasedFrames = 0;
+            var graceElapsed = 0f;
+            var pending = 0f;
+            var total = 0f;
+            // 50 ms before head timeout inside body, then pressed for the remaining 950 ms.
+            for (var i = 0; i < 5; i++)
+            {
+                DaoNoteJudgement.AdvanceHoldBody(false, true, true, 0.01f, false,
+                    ref holding, ref activated, ref releasedFrames, ref graceElapsed, ref pending, ref total);
+            }
+            DaoNoteJudgement.AdvanceHoldBody(true, true, true, 0.01f, false,
+                ref holding, ref activated, ref releasedFrames, ref graceElapsed, ref pending, ref total);
+            Check(activated && DaoNoteJudgement.JudgeHold(JudgeGrade.Miss, 1f, total, activated) == JudgeGrade.LateGood,
+                "Holding after head timeout on a long hold upgrades Miss head to LateGood");
+        }
+
+        // 6. Tail grace: release 1 frame before tail ignore, stay released vs re-press inside tail ignore.
+        {
+            var holding = true;
+            var activated = true;
+            var releasedFrames = 0;
+            var graceElapsed = 0f;
+            var pending = 0f;
+            var total = 0f;
+            DaoNoteJudgement.AdvanceHoldBody(true, false, true, frameSec, false,
+                ref holding, ref activated, ref releasedFrames, ref graceElapsed, ref pending, ref total);
+            DaoNoteJudgement.AdvanceHoldBody(true, false, false, frameSec, false,
+                ref holding, ref activated, ref releasedFrames, ref graceElapsed, ref pending, ref total);
+            Check(!DaoNoteJudgement.AdvanceHoldBody(true, false, false, frameSec, false,
+                ref holding, ref activated, ref releasedFrames, ref graceElapsed, ref pending, ref total),
+                "Third released frame inside tail ignore expires grace");
+            AssertNear(total, frameSec, "Tail-ignore backfill commits only the 1 frame released inside effective body");
+
+            holding = true;
+            releasedFrames = 0;
+            graceElapsed = 0f;
+            pending = 0f;
+            total = 0f;
+            DaoNoteJudgement.AdvanceHoldBody(true, false, true, frameSec, false,
+                ref holding, ref activated, ref releasedFrames, ref graceElapsed, ref pending, ref total);
+            DaoNoteJudgement.AdvanceHoldBody(true, true, false, frameSec, false,
+                ref holding, ref activated, ref releasedFrames, ref graceElapsed, ref pending, ref total);
+            AssertNear(total, 0f, "Re-pressing in tail ignore within 2 frames forgives the buffered body release");
+        }
+
+        // 7. Head-ignore release consumes grace before entering body (applies to both Hold 100 ms and TouchHold 250 ms).
+        {
+            var holding = true;
+            var activated = true;
+            var releasedFrames = 0;
+            var graceElapsed = 0f;
+            var pending = 0f;
+            var total = 0f;
+            DaoNoteJudgement.AdvanceHoldBody(true, false, false, frameSec, false,
+                ref holding, ref activated, ref releasedFrames, ref graceElapsed, ref pending, ref total);
+            DaoNoteJudgement.AdvanceHoldBody(true, false, false, frameSec, false,
+                ref holding, ref activated, ref releasedFrames, ref graceElapsed, ref pending, ref total);
+            Check(!DaoNoteJudgement.AdvanceHoldBody(true, false, true, frameSec, false,
+                ref holding, ref activated, ref releasedFrames, ref graceElapsed, ref pending, ref total),
+                "Two released frames in head ignore leave no grace upon entering effective body");
+            AssertNear(total, frameSec, "Only the frame inside effective body is added when head-ignore grace expires");
+        }
+
+        // 8. Short hold (effective body <= 0) keeps head grade.
+        Check(DaoNoteJudgement.JudgeHold(JudgeGrade.FastGreat, 0f, 0f, true) == JudgeGrade.FastGreat &&
+            DaoNoteJudgement.JudgeHold(JudgeGrade.Perfect, -0.05f, 0f, true) == JudgeGrade.Perfect,
+            "Short hold with non-positive effective body keeps head grade");
+
+        // 9. Frame duration jitter under both standalone frame grace and Android time grace.
+        {
+            var holding = true;
+            var activated = true;
+            var releasedFrames = 0;
+            var graceElapsed = 0f;
+            var pending = 0f;
+            var total = 0f;
+            Check(DaoNoteJudgement.AdvanceHoldBody(true, false, true, 0.010f, false,
+                ref holding, ref activated, ref releasedFrames, ref graceElapsed, ref pending, ref total),
+                "Standalone jitter frame 1 forgiven");
+            Check(DaoNoteJudgement.AdvanceHoldBody(true, false, true, 0.025f, false,
+                ref holding, ref activated, ref releasedFrames, ref graceElapsed, ref pending, ref total),
+                "Standalone jitter frame 2 forgiven");
+            Check(!DaoNoteJudgement.AdvanceHoldBody(true, false, true, 0.018f, false,
+                ref holding, ref activated, ref releasedFrames, ref graceElapsed, ref pending, ref total),
+                "Standalone jitter frame 3 backfills");
+            AssertNear(total, 0.053f, "Standalone jitter backfills exact variable frame durations");
+
+            holding = true;
+            releasedFrames = 0;
+            graceElapsed = 0f;
+            pending = 0f;
+            total = 0f;
+            const float hz120 = 1f / 120f;
+            for (var i = 0; i < 4; i++)
+            {
+                Check(DaoNoteJudgement.AdvanceHoldBody(true, false, true, hz120, true,
+                    ref holding, ref activated, ref releasedFrames, ref graceElapsed, ref pending, ref total),
+                    $"Android 120Hz frame {i + 1} stays within 33.33 ms grace");
+            }
+            Check(!DaoNoteJudgement.AdvanceHoldBody(true, false, true, hz120, true,
+                ref holding, ref activated, ref releasedFrames, ref graceElapsed, ref pending, ref total),
+                "Android 120Hz frame 5 expires 33.33 ms grace");
+            AssertNear(total, 5 * hz120, "Android time grace backfills exact accumulated body release time");
+        }
     }
 
     static void VerifySharedDaoPolling()

@@ -63,22 +63,71 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
         [SerializeField]
         protected float _length = 1f;
 
+        /// <summary>Gets whether cabinet hold release forgiveness uses elapsed time instead of frame count.</summary>
+        private static bool UseTimeBasedHoldGrace =>
+#if UNITY_ANDROID
+            true;
+#else
+            false;
+#endif
+
+        /// <summary>Gets or sets whether the cabinet hold is currently treated as held, including release grace.</summary>
+        protected bool DaoHoldHolding { get; set; }
+
         /// <summary>Counts the consecutive released frames after the last pressed frame of a cabinet hold.</summary>
         protected int DaoHoldReleasedFrames { get; set; }
 
-        /// <summary>Checks the two cabinet frames of hold-release tolerance at the active input rate.</summary>
-        /// <param name="releasedSeconds">The elapsed release time measured on Android.</param>
-        protected bool IsArcadeReleaseForgiven(float releasedSeconds)
+        /// <summary>Gets or sets the elapsed release duration within the time-based grace window.</summary>
+        protected float DaoHoldGraceElapsedSec { get; set; }
+
+        /// <summary>Gets or sets the buffered release duration inside the effective body while within grace.</summary>
+        protected float DaoHoldPendingReleaseSec { get; set; }
+
+        /// <summary>Gets or sets whether the player hit the head or held the body after head judgment.</summary>
+        protected bool DaoHoldActivated { get; set; }
+
+        /// <summary>Clears all cabinet hold body tracking state when initializing a pooled note.</summary>
+        protected void ResetArcadeHoldState()
         {
-#if UNITY_ANDROID
-            return releasedSeconds < 2f / 60f;
-#else
-            return DaoHoldReleasedFrames++ < 2;
-#endif
+            DaoHoldHolding = false;
+            DaoHoldReleasedFrames = 0;
+            DaoHoldGraceElapsedSec = 0f;
+            DaoHoldPendingReleaseSec = 0f;
+            DaoHoldActivated = false;
         }
 
-        /// <summary>Gets or sets whether the player hit the head or held the body at least once.</summary>
-        protected bool DaoHoldActivated { get; set; }
+        /// <summary>Updates cabinet hold press history and effective-body release timing for one frame.</summary>
+        /// <param name="isPressed">Whether the hold's input is currently pressed.</param>
+        /// <param name="inBodyWindow">Whether the current chart time lies within the effective body window.</param>
+        /// <returns>True when the hold stays held (or within release grace), false when confirmed released.</returns>
+        protected bool AdvanceArcadeHoldBody(bool isPressed, bool inBodyWindow)
+        {
+            var isHolding = DaoHoldHolding;
+            var isActivated = DaoHoldActivated;
+            var releasedFrames = DaoHoldReleasedFrames;
+            var graceElapsedSec = DaoHoldGraceElapsedSec;
+            var pendingReleaseSec = DaoHoldPendingReleaseSec;
+            var totalReleaseSec = PlayerReleaseTimeSec;
+            var staysHeld = DaoNoteJudgement.AdvanceHoldBody(
+                IsJudged,
+                isPressed,
+                inBodyWindow,
+                MajTimeline.DeltaTime,
+                UseTimeBasedHoldGrace,
+                ref isHolding,
+                ref isActivated,
+                ref releasedFrames,
+                ref graceElapsedSec,
+                ref pendingReleaseSec,
+                ref totalReleaseSec);
+            DaoHoldHolding = isHolding;
+            DaoHoldActivated = isActivated;
+            DaoHoldReleasedFrames = releasedFrames;
+            DaoHoldGraceElapsedSec = graceElapsedSec;
+            DaoHoldPendingReleaseSec = pendingReleaseSec;
+            PlayerReleaseTimeSec = totalReleaseSec;
+            return staysHeld;
+        }
 
         protected readonly static Range<float> DEFAULT_HOLD_BODY_CHECK_RANGE = new Range<float>(float.MinValue, float.MinValue, ContainsType.Closed);
         protected readonly static Range<float> CLASSIC_HOLD_BODY_CHECK_RANGE = new Range<float>(float.MinValue, float.MaxValue, ContainsType.Closed);

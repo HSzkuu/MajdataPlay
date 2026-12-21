@@ -91,6 +91,72 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
             };
         }
 
+        /// <summary>Updates cabinet hold press history for one frame and accumulates released duration only within the effective body.</summary>
+        /// <param name="isHeadJudged">Whether head judgment (hit or too-late miss) has completed.</param>
+        /// <param name="isPressed">Whether the hold's input is currently pressed.</param>
+        /// <param name="inBodyWindow">Whether the current chart time lies within the effective body window.</param>
+        /// <param name="deltaTimeSec">The duration of the current frame, in seconds.</param>
+        /// <param name="useTimeGrace">True on Android to forgive up to 2/60 s; false on standalone to forgive 2 frames.</param>
+        /// <param name="isHolding">Tracks whether the hold is currently treated as held, including release grace.</param>
+        /// <param name="isActivated">Tracks whether the player activated the hold by hitting the head or holding after head judgment.</param>
+        /// <param name="releasedFrames">Counts consecutive released frames while within release grace.</param>
+        /// <param name="graceElapsedSec">Tracks elapsed release duration while within time-based release grace.</param>
+        /// <param name="pendingReleaseSec">Buffers released duration inside the effective body until grace expires.</param>
+        /// <param name="totalReleaseSec">Accumulates confirmed released duration inside the effective body.</param>
+        /// <returns>True when the hold stays held (or within release grace), false when confirmed released.</returns>
+        internal static bool AdvanceHoldBody(
+            bool isHeadJudged,
+            bool isPressed,
+            bool inBodyWindow,
+            float deltaTimeSec,
+            bool useTimeGrace,
+            ref bool isHolding,
+            ref bool isActivated,
+            ref int releasedFrames,
+            ref float graceElapsedSec,
+            ref float pendingReleaseSec,
+            ref float totalReleaseSec)
+        {
+            if (isHeadJudged && isPressed)
+            {
+                isHolding = true;
+                isActivated = true;
+                releasedFrames = 0;
+                graceElapsedSec = 0f;
+                pendingReleaseSec = 0f;
+                return true;
+            }
+
+            if (isHolding)
+            {
+                var isForgiven = useTimeGrace
+                    ? graceElapsedSec < 2f / 60f
+                    : releasedFrames < 2;
+                if (isForgiven)
+                {
+                    releasedFrames++;
+                    graceElapsedSec += deltaTimeSec;
+                    if (inBodyWindow)
+                    {
+                        pendingReleaseSec += deltaTimeSec;
+                    }
+                    return true;
+                }
+
+                totalReleaseSec += pendingReleaseSec;
+                pendingReleaseSec = 0f;
+                graceElapsedSec = 0f;
+                releasedFrames = 0;
+                isHolding = false;
+            }
+
+            if (inBodyWindow)
+            {
+                totalReleaseSec += deltaTimeSec;
+            }
+            return false;
+        }
+
         /// <summary>Applies the cabinet hold release buckets to the original head grade.</summary>
         /// <param name="head">The original head grade.</param>
         /// <param name="bodySec">The duration eligible for hold judgment.</param>
